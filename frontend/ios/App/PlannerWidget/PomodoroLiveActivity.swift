@@ -16,6 +16,17 @@ extension Color {
     }
 }
 
+/// "Western Philosophy" → "WP", "Polity" → "POL": initials for multi-word
+/// subjects, the first three letters otherwise. The compact island fits
+/// little more than a code, and the code frees the rest for the chapter.
+private func shortSubject(_ subject: String) -> String {
+    let words = subject.split(whereSeparator: { !$0.isLetter }).filter { !$0.isEmpty }
+    if words.count >= 2 {
+        return words.compactMap { $0.first.map(String.init) }.joined().uppercased()
+    }
+    return String(subject.prefix(3)).uppercased()
+}
+
 @available(iOS 16.1, *)
 private extension PomodoroAttributes.ContentState {
     /// Break phases drop the subject colour for a common break blue.
@@ -253,7 +264,23 @@ struct PomodoroLiveActivity: Widget {
                     .padding(.top, 2)
                 }
             } compactLeading: {
-                Circle().fill(accent).frame(width: 7, height: 7)
+                // Subject code + chapter, not a bare dot — enough to know what
+                // this session is without expanding the island.
+                HStack(spacing: 4) {
+                    Text(shortSubject(context.attributes.subject))
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(accent)
+                        .layoutPriority(1)
+                    if !context.attributes.task.isEmpty {
+                        Text(context.attributes.task)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.8))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+                .frame(maxWidth: 110, alignment: .leading)
+                .padding(.leading, 2)
             } compactTrailing: {
                 PomodoroCountdown(state: s, size: 13, weight: .medium)
                     .foregroundStyle(accent)

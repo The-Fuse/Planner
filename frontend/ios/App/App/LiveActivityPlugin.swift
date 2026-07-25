@@ -119,12 +119,16 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             // (pause, resume) updates quietly.
             var alert: AlertConfiguration?
             if call.getBool("alert") ?? false {
+                // Visual banner only (AlertSound has no "none" case, hence the
+                // bundled silence): sound at a phase flip is owned by the
+                // phase-end notification (locked/background) or the in-app
+                // chime (foreground) — a third source here would double up.
                 alert = AlertConfiguration(
                     title: next.isBreak ? "Break time" : "Back to focus",
                     body: LocalizedStringResource(stringLiteral: next.isBreak
                         ? "\(Int(next.endsAt.timeIntervalSinceNow / 60) + 1)-minute break"
                         : activity.attributes.subject),
-                    sound: .default
+                    sound: .named("silence.caf")
                 )
             }
             Task {

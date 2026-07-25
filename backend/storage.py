@@ -51,6 +51,14 @@ def init_db():
             )
         ''')
 
+        # Create completion_dates table (when a slot was marked done, "YYYY-MM-DD")
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS completion_dates (
+                key VARCHAR(255) PRIMARY KEY,
+                done_on VARCHAR(10) NOT NULL
+            )
+        ''')
+
         # Create preferences table
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS preferences (
@@ -190,6 +198,42 @@ def save_progress(data):
         print(f"Database error in save_progress: {e}")
         import traceback
         traceback.print_exc()
+
+def load_completion_dates():
+    """Load all completion-date records ({"date_slot": "YYYY-MM-DD"})"""
+    try:
+        conn, db_type = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute('SELECT key, done_on FROM completion_dates')
+        rows = cursor.fetchall()
+        conn.close()
+        return {key: done_on for key, done_on in rows}
+    except Exception as e:
+        print(f"Database error in load_completion_dates: {e}")
+        return {}
+
+def set_completion_date(key, done_on):
+    """Upsert the day a slot was marked complete; None clears the record
+    (the slot was un-marked, so its completion day no longer means anything)."""
+    try:
+        conn, db_type = get_db_connection()
+        cursor = conn.cursor()
+
+        if done_on is None:
+            placeholder = "%s" if db_type == "postgres" else "?"
+            cursor.execute(f'DELETE FROM completion_dates WHERE key = {placeholder}', (key,))
+        elif db_type == "postgres":
+            cursor.execute('''
+                INSERT INTO completion_dates (key, done_on) VALUES (%s, %s)
+                ON CONFLICT (key) DO UPDATE SET done_on = EXCLUDED.done_on
+            ''', (key, done_on))
+        else:
+            cursor.execute('INSERT OR REPLACE INTO completion_dates (key, done_on) VALUES (?, ?)', (key, done_on))
+
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"Database error in set_completion_date: {e}")
 
 def load_study_time():
     """Load all studied-seconds records ({"date_slot": seconds})"""

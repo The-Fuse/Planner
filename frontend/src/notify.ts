@@ -20,18 +20,24 @@ export async function ensurePermission(): Promise<boolean> {
 /** Cancel any pending phase-end notification, then schedule one at `atMs`.
     Waits for permission first so a first-session grant doesn't race the
     schedule. Cancel-then-reschedule keeps exactly one pending. No-op on web. */
-export async function schedulePhaseEnd(atMs: number, title: string, body: string): Promise<void> {
+export async function schedulePhaseEnd(atMs: number, title: string, body: string, sound?: string): Promise<void> {
     if (!Capacitor.isNativePlatform()) return;
     const granted = await ensurePermission();
     if (!granted) return;
     try {
         const { LocalNotifications } = await import('@capacitor/local-notifications');
         await LocalNotifications.cancel({ notifications: [{ id: PHASE_END_ID }] });
+        // A phase end already in the past isn't news — the app is awake and
+        // handling the flip. Scheduling it would make iOS fire it instantly
+        // (seen with a stale resumed session announcing a long-gone break).
+        if (atMs <= Date.now()) return;
         await LocalNotifications.schedule({
             notifications: [{
                 id: PHASE_END_ID,
                 title,
                 body,
+                // A bundled sound file; without one iOS delivers silently.
+                ...(sound ? { sound } : {}),
                 schedule: { at: new Date(atMs), allowWhileIdle: true },
             }],
         });

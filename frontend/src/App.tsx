@@ -93,6 +93,9 @@ export default function App() {
                         date: day.date,
                         done: day.slots.filter(s => s.completed).length,
                         total: day.slots.length,
+                        // Marks without a completedOn predate the recording of
+                        // completion days — grandfather them in as on-time.
+                        onTime: day.slots.every(s => !s.completed || !s.completedOn || s.completedOn <= day.date),
                     });
                     pd.push(day);
                 }
@@ -100,12 +103,14 @@ export default function App() {
             hist.sort((a, b) => b.date.localeCompare(a.date));
         }
 
-        // Streak: consecutive fully-completed days counting back from today.
-        // An unfinished today doesn't break the streak — the day isn't over yet.
+        // Streak: consecutive days fully completed ON their own day, counting
+        // back from today. Catch-up (finishing a past day later) doesn't count
+        // — a missed day stays missed. An unfinished today doesn't break the
+        // streak — the day isn't over yet.
         ds.sort((a, b) => a.date.localeCompare(b.date));
         let current = 0;
         for (let i = ds.length - 1; i >= 0; i--) {
-            const full = ds[i].done === ds[i].total;
+            const full = ds[i].done === ds[i].total && ds[i].onTime !== false;
             if (ds[i].date === todayStr) {
                 if (full) current++;
                 continue;
@@ -115,7 +120,7 @@ export default function App() {
         }
         let best = 0, run = 0;
         ds.forEach(s => {
-            if (s.done === s.total) { run++; if (run > best) best = run; }
+            if (s.done === s.total && s.onTime !== false) { run++; if (run > best) best = run; }
             else if (s.date !== todayStr) run = 0;
         });
 
@@ -134,12 +139,13 @@ export default function App() {
         setBusy(id);
 
         // Optimistic update
+        const markedOn = cur ? null : localToday();
         setSchedule(prev => prev.map(d => d.date !== date ? d : {
-            ...d, slots: d.slots.map(s => s.name === name ? { ...s, completed: !cur } : s)
+            ...d, slots: d.slots.map(s => s.name === name ? { ...s, completed: !cur, completedOn: markedOn } : s)
         }));
 
         try {
-            await axios.post(`${API}/api/mark`, null, { params: { date, slot_name: name, completed: !cur } });
+            await axios.post(`${API}/api/mark`, null, { params: { date, slot_name: name, completed: !cur, completed_on: markedOn ?? undefined } });
             const sr = await axios.get(`${API}/api/stats`);
             setStats(sr.data.stats || sr.data);
 

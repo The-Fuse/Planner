@@ -1,7 +1,12 @@
 import Foundation
+import UserNotifications
 
 #if canImport(AppIntents)
 import AppIntents
+#endif
+
+#if canImport(ActivityKit)
+import ActivityKit
 #endif
 
 /// What a control on the Live Activity asks the session to do.
@@ -63,6 +68,24 @@ struct PomodoroControlIntent: LiveActivityIntent {
     func perform() async throws -> some IntentResult {
         if let parsed = PomodoroAction(rawValue: action) {
             PomodoroControlBus.send(parsed)
+            // Stop can't wait for the web layer: with the phone locked, the
+            // queued action isn't drained until the app is next opened, which
+            // left the ✕ looking dead. End the activity right here — the
+            // queued action still closes the session sheet on resume.
+            if parsed == .stop {
+                #if canImport(ActivityKit)
+                if #available(iOS 16.2, *) {
+                    for activity in Activity<PomodoroAttributes>.activities {
+                        await activity.end(nil, dismissalPolicy: .immediate)
+                    }
+                }
+                #endif
+                // Silence the already-scheduled phase-end notification (8801,
+                // see notify.ts) — a session that was just ended must not
+                // announce a break later.
+                UNUserNotificationCenter.current()
+                    .removePendingNotificationRequests(withIdentifiers: ["8801"])
+            }
         }
         return .result()
     }

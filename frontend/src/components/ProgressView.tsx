@@ -10,6 +10,9 @@ export interface DayStat {
     date: string;
     done: number;
     total: number;
+    /** All completions happened on (or before) the scheduled day — catch-up
+        marks still fill the heatmap but earn no streak credit. */
+    onTime?: boolean;
 }
 
 function parseLocal(d: string) {

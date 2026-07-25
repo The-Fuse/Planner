@@ -15,6 +15,7 @@ from apscheduler.triggers.cron import CronTrigger
 from scheduler import generate_schedule
 from storage import (
     load_progress, save_progress, init_db, get_preference, set_preference,
+    load_completion_dates, set_completion_date,
     load_study_time, set_study_time,
     load_task_pages, set_task_page,
     load_revisions, set_revision,
@@ -54,6 +55,7 @@ init_db()
 
 # Load persistent status
 completion_status = load_progress()
+completion_dates = load_completion_dates()
 schedule_cache = generate_schedule()
 
 
@@ -98,13 +100,22 @@ def get_plan():
         for slot in day['slots']:
             key = f"{day['date']}_{slot['name']}"
             slot['completed'] = completion_status.get(key, False)
+            slot['completedOn'] = completion_dates.get(key)
     return result
 
 @app.post("/api/mark")
-def mark_complete(date: str, slot_name: str, completed: bool):
+def mark_complete(date: str, slot_name: str, completed: bool, completed_on: str | None = None):
     key = f"{date}_{slot_name}"
     completion_status[key] = completed
     save_progress(completion_status)
+    # Remember the day it was marked done (device-local, "YYYY-MM-DD") so the
+    # streak can tell same-day completions from catch-up; un-marking clears it.
+    if completed and completed_on and re.fullmatch(r"\d{4}-\d{2}-\d{2}", completed_on):
+        completion_dates[key] = completed_on
+        set_completion_date(key, completed_on)
+    elif not completed:
+        completion_dates.pop(key, None)
+        set_completion_date(key, None)
     return {"status": "success"}
 
 @app.get("/api/marks")

@@ -16,6 +16,11 @@ import {
     PomodoroState, PomodoroAction, startPomodoroActivity, updatePomodoroActivity,
     endPomodoroActivity, onPomodoroAction,
 } from '../liveActivity';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+/** Native chime playback — WKWebView's WebAudio goes silent after the app is
+    backgrounded and is muted by the ring/silent switch; AVAudioPlayer is not. */
+const Chime = registerPlugin<{ play(opts: { kind: 'break' | 'focus' }): Promise<void> }>('Chime');
 
 
 /** Task's page span: min start, max end, and pages treated as one continuous range */
@@ -51,6 +56,10 @@ function getAudioCtx(): AudioContext | null {
 
 /** Soft two-note chime: descending into a break, ascending back to focus */
 function playChime(kind: 'break' | 'focus') {
+    if (Capacitor.isNativePlatform()) {
+        Chime.play({ kind }).catch(() => { /* plugin unavailable */ });
+        return;
+    }
     const ctx = getAudioCtx();
     if (!ctx) return;
     const notes = kind === 'break' ? [783.99, 523.25] : [523.25, 783.99]; // G5→C5 / C5→G5
@@ -566,14 +575,18 @@ function FocusSheet({
             }
             const elapsed = phaseBaseElapsed + (Date.now() - phaseStartedAt) / 1000;
             if (elapsed >= phaseLen) {
+                // A flip discovered well past its moment means the app was
+                // asleep when it happened — the phase-end notification already
+                // chimed, so replaying it now would be a stale double.
+                const late = elapsed - phaseLen > 5;
                 if (phase === 'focus') {
                     setCycles(c => { const n = c + 1; setLongBreak(n % 4 === 0); return n; });
                     setPhase('break');
-                    chime('break');
+                    if (!late) chime('break');
                 } else {
                     setPhase('focus');
                     setLongBreak(false);
-                    chime('focus');
+                    if (!late) chime('focus');
                 }
                 setPhaseBaseElapsed(0);
                 setPhaseStartedAt(Date.now());
@@ -587,10 +600,13 @@ function FocusSheet({
     useEffect(() => {
         if (paused) { cancelPhaseEnd(); return; }
         const endAt = phaseStartedAt + (phaseLen - phaseBaseElapsed) * 1000;
+        // The chime rides on the notification so a locked phone still sounds
+        // the phase change; in-foreground presentation is muted (see
+        // capacitor.config) and the in-app chime plays instead.
         if (phase === 'focus') {
-            schedulePhaseEnd(endAt, 'Break time', `${longBreak ? settings.longBreakMin : settings.breakMin}-minute break`);
+            schedulePhaseEnd(endAt, 'Break time', `${longBreak ? settings.longBreakMin : settings.breakMin}-minute break`, 'chime-break.caf');
         } else {
-            schedulePhaseEnd(endAt, 'Back to focus', `${slot.subject} — ${slot.name}`);
+            schedulePhaseEnd(endAt, 'Back to focus', `${slot.subject} — ${slot.name}`, 'chime-focus.caf');
         }
     }, [phase, phaseStartedAt, phaseBaseElapsed, paused, phaseLen, longBreak]);
 
