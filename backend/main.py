@@ -5,6 +5,7 @@ import json
 import atexit
 import datetime
 import zoneinfo
+from typing import Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -104,7 +105,8 @@ def get_plan():
     return result
 
 @app.post("/api/mark")
-def mark_complete(date: str, slot_name: str, completed: bool, completed_on: str | None = None):
+# Optional[...] rather than `str | None` — Render's runtime is Python 3.9
+def mark_complete(date: str, slot_name: str, completed: bool, completed_on: Optional[str] = None):
     key = f"{date}_{slot_name}"
     completion_status[key] = completed
     save_progress(completion_status)
