@@ -18,9 +18,13 @@ import {
 } from '../liveActivity';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
-/** Native chime playback — WKWebView's WebAudio goes silent after the app is
+/** Native audio — WKWebView's WebAudio goes silent after the app is
     backgrounded and is muted by the ring/silent switch; AVAudioPlayer is not. */
-const Chime = registerPlugin<{ play(opts: { kind: 'break' | 'focus' }): Promise<void> }>('Chime');
+const Chime = registerPlugin<{
+    play(opts: { kind: 'break' | 'focus' }): Promise<void>;
+    startAmbient(): Promise<void>;
+    stopAmbient(): Promise<void>;
+}>('Chime');
 
 
 /** Task's page span: min start, max end, and pages treated as one continuous range */
@@ -81,6 +85,10 @@ function playChime(kind: 'break' | 'focus') {
 /** Looping brown-noise bed — lowpassed and quiet, a soft focus room tone */
 let ambientNodes: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
 function startAmbient() {
+    if (Capacitor.isNativePlatform()) {
+        Chime.startAmbient().catch(() => { /* plugin unavailable */ });
+        return;
+    }
     const ctx = getAudioCtx();
     if (!ctx || ambientNodes) return;
     const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -104,6 +112,10 @@ function startAmbient() {
     ambientNodes = { src, gain, filter };
 }
 function stopAmbient() {
+    if (Capacitor.isNativePlatform()) {
+        Chime.stopAmbient().catch(() => { /* plugin unavailable */ });
+        return;
+    }
     if (!ambientNodes) return;
     try { ambientNodes.src.stop(); } catch { /* already stopped */ }
     ambientNodes.src.disconnect();
@@ -696,7 +708,13 @@ function FocusSheet({
     // Ambient bed: only while focusing, unpaused, and enabled
     const ambientOn = settings.ambient && phase === 'focus' && !paused;
     useEffect(() => {
-        if (ambientOn) startAmbient(); else stopAmbient();
+        if (!ambientOn) { stopAmbient(); return; }
+        startAmbient();
+        // A call or Siri can interrupt the native loop while we're away;
+        // kick it again whenever the app comes back into view.
+        const onVis = () => { if (document.visibilityState === 'visible') startAmbient(); };
+        document.addEventListener('visibilitychange', onVis);
+        return () => document.removeEventListener('visibilitychange', onVis);
     }, [ambientOn]);
     useEffect(() => () => stopAmbient(), []);
 
