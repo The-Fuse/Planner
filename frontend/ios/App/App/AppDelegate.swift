@@ -1,10 +1,6 @@
 import UIKit
 import Capacitor
 
-#if canImport(ActivityKit)
-import ActivityKit
-#endif
-
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
@@ -34,22 +30,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
-        // Best effort: iOS never calls this for a force-quit of an already
-        // suspended app (the common case), but when it does run, don't strand
-        // the Live Activity on the Lock Screen. The reliable cleanups are the
-        // orphan sweep in LiveActivityPlugin.load() and the native ✕.
-        #if canImport(ActivityKit)
-        if #available(iOS 16.2, *) {
-            let done = DispatchSemaphore(value: 0)
-            Task {
-                for activity in Activity<PomodoroAttributes>.activities {
-                    await activity.end(nil, dismissalPolicy: .immediate)
-                }
-                done.signal()
-            }
-            _ = done.wait(timeout: .now() + 2)
-        }
-        #endif
+        // Deliberately NOT ending the Live Activity here: closing the app
+        // should leave the session card on the Lock Screen / in the shade
+        // (the timer keeps counting natively). It's cleaned up by the ✕,
+        // or replaced when the app reopens and the session resumes.
     }
 
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
