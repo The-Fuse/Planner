@@ -749,9 +749,11 @@ function FocusSheet({
         else onClose();
     };
 
-    // "Finished it" → after a real (≥10 min) session, offer a recall moment first
+    // "Finished it" → offer the recall moment before completing. No minimum
+    // session length: foreground seconds undercount real reading (a locked
+    // phone accrues none), and the moment is skippable anyway.
     const finish = () => {
-        if (settings.recall && sessionSecs >= 600) setRecall(true);
+        if (settings.recall) setRecall(true);
         else onDone();
     };
 
@@ -1001,7 +1003,7 @@ function FocusSheet({
             <button
                 className="w-full rounded-full py-4 text-[15px] font-semibold border-0 cursor-pointer flex items-center justify-center gap-2 active:scale-[0.985] transition-transform"
                 style={{ background: `${c.hex}26`, border: `1.5px solid ${c.hex}59`, color: c.hex }}
-                onClick={() => hasPages ? setEnding(true) : onDone()}
+                onClick={() => hasPages ? setEnding(true) : finish()}
             >
                 {busy ? (
                     <span className="w-4 h-4 rounded-full border-[1.5px] border-white/25 border-t-white animate-spin" />
@@ -1249,6 +1251,69 @@ const RATINGS: { key: Rating; label: string; hex: string }[] = [
 /** Compact "next due" label for a rating preview: days, or months past ~30d */
 function fmtDue(days: number): string {
     return days >= 30 ? `${Math.round(days / 30)}mo` : `${days}d`;
+}
+
+/** The 60s "book closed" recall moment, for tasks completed by button. The
+    focus flow has its own copy of this pause after a long session; this one
+    fires on a plain mark-complete. Done, Skip and the countdown reaching zero
+    all continue to completion — the pause is a nudge, never a gate. */
+function RecallMoment({ slot, onDone }: { slot: Slot; onDone: () => void }) {
+    const [left, setLeft] = useState(60);
+    useEffect(() => {
+        if (left <= 0) { onDone(); return; }
+        const t = window.setTimeout(() => setLeft(n => n - 1), 1000);
+        return () => window.clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [left]);
+
+    const c = subjectColor(slot.subject);
+    const mm = String(Math.floor(left / 60)).padStart(2, '0');
+    const ss = String(left % 60).padStart(2, '0');
+    return (
+        <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 32 }}
+            className="fixed inset-0 z-[70] flex flex-col bg-[#060808]/95 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
+        >
+            <div className="flex justify-end">
+                <button
+                    aria-label="Skip recall"
+                    className="w-10 h-10 rounded-full glass-chip flex items-center justify-center border-0 cursor-pointer text-on-surface-variant/70"
+                    onClick={onDone}
+                >
+                    <span className="material-symbols-outlined text-[20px]">close</span>
+                </button>
+            </div>
+
+            <div className="flex-1 flex flex-col items-center justify-center text-center min-h-0">
+                <p className={`text-[11px] font-semibold tracking-[0.14em] uppercase ${c.text} opacity-80`}>{slot.subject}</p>
+                <h2 className="font-display text-[24px] font-semibold text-on-surface tracking-tight mt-1.5">Book closed</h2>
+                <p className="text-[14px] leading-snug text-on-surface/75 mt-2 max-w-[260px]">Recall the 3 main points out loud</p>
+                <span className="font-display text-[64px] font-semibold tabular-nums tracking-tight mt-8 leading-none text-on-surface">
+                    {mm}:{ss}
+                </span>
+            </div>
+
+            <div className="space-y-3">
+                <button
+                    className="w-full rounded-full py-4 text-[15px] font-semibold border-0 cursor-pointer flex items-center justify-center gap-2 active:scale-[0.985] transition-transform"
+                    style={{ background: `${c.hex}26`, border: `1.5px solid ${c.hex}59`, color: c.hex }}
+                    onClick={onDone}
+                >
+                    <span className="material-symbols-outlined text-[20px]">check</span>
+                    Done
+                </button>
+                <button
+                    className="w-full bg-transparent border-0 cursor-pointer py-1 text-[13px] font-medium text-on-surface-variant/50 hover:text-on-surface-variant/80"
+                    onClick={onDone}
+                >
+                    Skip
+                </button>
+            </div>
+        </motion.div>
+    );
 }
 
 /** Full-screen recall: read the chapter, recall it out loud, then self-rate.
@@ -1561,6 +1626,21 @@ export function TodayView({
         return Math.max(timeShare, pagesShare);
     };
 
+    // A button-mark deserves the same "book closed" recall moment the focus
+    // flow gives — completion proceeds after Done/Skip/countdown-zero.
+    const [settings] = useSettings();
+    const [recallMoment, setRecallMoment] = useState<{ date: string; name: string; slot: Slot } | null>(null);
+    const requestComplete = (date: string, name: string, cur: boolean, slot: Slot) => {
+        if (!cur && settings.recall) { setRecallMoment({ date, name, slot }); return; }
+        toggle(date, name, cur);
+    };
+    const finishRecallMoment = () => {
+        if (!recallMoment) return;
+        const { date, name } = recallMoment;
+        setRecallMoment(null);
+        toggle(date, name, false);
+    };
+
     // Two-tap confirm for tomorrow's always-visible rows — a stray scroll tap
     // must not silently complete tomorrow's reading
     const [armedId, setArmedId] = useState<string | null>(null);
@@ -1839,7 +1919,7 @@ export function TodayView({
                                             border: `1.5px solid ${heroColor.hex}59`,
                                             color: heroColor.hex,
                                         }}
-                                        onClick={e => { e.stopPropagation(); toggle(dateStr, hero.name, hero.completed); }}
+                                        onClick={e => { e.stopPropagation(); requestComplete(dateStr, hero.name, hero.completed, hero); }}
                                     >
                                         {heroLoading ? (
                                             <span className="w-5 h-5 rounded-full border-[1.5px] border-white/25 border-t-white animate-spin" />
@@ -1932,7 +2012,8 @@ export function TodayView({
                                     >
                                         <div className="glass-flat px-4 py-4">
                                             <CompactRow
-                                                slot={slot} date={dateStr} busy={busy} toggle={toggle} meta={slot.name}
+                                                slot={slot} date={dateStr} busy={busy}
+                                                toggle={(d, n, cur) => requestComplete(d, n, cur, slot)} meta={slot.name}
                                                 progress={progressOf(slot, dateStr)}
                                                 onFocus={() => openFocus(slot, dateStr)}
                                                 storedPage={taskPages[studyKeyOf(dateStr, slot.name)]}
@@ -2277,6 +2358,13 @@ export function TodayView({
                         onSetConfidence={level => setChapterConfidence(recallTarget.slug, level)}
                         onClose={() => setRecallTarget(null)}
                     />
+                )}
+            </AnimatePresence>
+
+            {/* ── "Book closed" moment for a button-mark ── */}
+            <AnimatePresence>
+                {recallMoment && (
+                    <RecallMoment slot={recallMoment.slot} onDone={finishRecallMoment} />
                 )}
             </AnimatePresence>
 
