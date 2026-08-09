@@ -22,6 +22,29 @@ function parseLocal(d: string) {
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
+/** Overall completion as a slim animated ring, percentage in the middle */
+function ProgressRing({ pct }: { pct: number }) {
+    const R = 24;
+    const C = 2 * Math.PI * R;
+    return (
+        <div className="relative w-[56px] h-[56px] flex-shrink-0">
+            <svg width="56" height="56" viewBox="0 0 56 56" className="-rotate-90">
+                <circle cx="28" cy="28" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="4" />
+                <motion.circle
+                    cx="28" cy="28" r={R} fill="none" stroke="#adc6ff" strokeWidth="4"
+                    strokeLinecap="round" strokeDasharray={C}
+                    initial={{ strokeDashoffset: C }}
+                    animate={{ strokeDashoffset: C * (1 - pct / 100) }}
+                    transition={{ duration: 1.1, ease: [0.25, 1, 0.5, 1] }}
+                />
+            </svg>
+            <span className="absolute inset-0 flex items-center justify-center font-display text-[13px] font-semibold tabular-nums text-on-surface">
+                {pct}%
+            </span>
+        </div>
+    );
+}
+
 /** First week of tracking: a quiet 7-dot strip — a month grid with one
     filled cell says nothing */
 function WeekStrip({ pastDays }: { pastDays: DayPlan[] }) {
@@ -229,12 +252,6 @@ export function ProgressView({
     const doneAll = subjects.reduce((a, s) => a + s.completed, 0);
     const overallPct = totalAll ? Math.round((doneAll / totalAll) * 100) : 0;
 
-    const stats = [
-        { value: `${overallPct}%`, label: `${doneAll} of ${totalAll} blocks`, cls: 'text-on-surface' },
-        { value: String(streak.current), label: 'day streak', cls: streak.current > 0 ? 'text-amber-200/95' : 'text-on-surface' },
-        { value: String(streak.best), label: 'best streak', cls: 'text-on-surface' },
-    ];
-
     // Day count since the schedule began (pastDays arrives sorted ascending)
     const prepDay = pastDays.length
         ? Math.floor((Date.now() - parseLocal(pastDays[0].date).getTime()) / 86400000) + 1
@@ -288,14 +305,24 @@ export function ProgressView({
                     <p className="text-[12px] text-on-surface-variant/55 mt-4 leading-snug">{insight}</p>
                 )}
 
-                {/* ── Stat tiles ── */}
-                <div className="grid grid-cols-3 gap-3 mt-5 mb-10">
-                    {stats.map(s => (
-                        <div key={s.label} className="glass-card rounded-2xl px-3 py-5 text-center">
-                            <p className={`font-display text-[24px] font-semibold tabular-nums leading-none ${s.cls}`}>{s.value}</p>
-                            <p className="text-[11px] text-on-surface-variant/50 mt-2 whitespace-nowrap">{s.label}</p>
-                        </div>
-                    ))}
+                {/* ── Overview: completion ring, blocks, streaks — one card ── */}
+                <div className="glass-card rounded-[24px] px-5 py-4 mt-5 mb-10 flex items-center gap-4">
+                    <ProgressRing pct={overallPct} />
+                    <div className="flex-1 min-w-0">
+                        <p className="font-display text-[20px] font-semibold tabular-nums text-on-surface leading-none">
+                            {doneAll}<span className="text-[15px] text-on-surface-variant/40"> / {totalAll}</span>
+                        </p>
+                        <p className="text-[11px] text-on-surface-variant/50 mt-1.5">blocks completed</p>
+                    </div>
+                    <div className="text-right flex-shrink-0">
+                        <p className={`font-display text-[20px] font-semibold tabular-nums leading-none flex items-center justify-end gap-0.5 ${streak.current > 0 ? 'text-amber-200/95' : 'text-on-surface'}`}>
+                            {streak.current > 0 && (
+                                <span className="material-symbols-outlined text-[18px]">local_fire_department</span>
+                            )}
+                            {streak.current}
+                        </p>
+                        <p className="text-[11px] text-on-surface-variant/50 mt-1.5">day streak · best {streak.best}</p>
+                    </div>
                 </div>
 
                 {/* ── This week (Sunday round-up): one slim pill — label, a
