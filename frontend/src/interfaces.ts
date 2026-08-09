@@ -14,6 +14,10 @@ export interface DayPlan {
     date: string;
     day: string;
     slots: Slot[];
+    /** Frozen history from before a replan. Completed slots are the record of
+        work done; incomplete ones were folded into the live plan, so they are
+        neither catch-up nor pending anywhere in the UI. */
+    archived?: boolean;
 }
 
 export interface SubjectStats {

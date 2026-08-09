@@ -36,7 +36,11 @@ export default function App() {
         setStats(st);
         try { localStorage.setItem(CACHE_KEY, JSON.stringify({ plan: p.data, stats: st })); } catch { /* quota */ }
         if (Capacitor.isNativePlatform()) {
-            WidgetBridge.setPlan({ json: JSON.stringify(p.data) }).catch(() => { /* widget bridge unavailable */ });
+            // The widget only ever shows pending work — strip archived days down
+            // to their completed slots so replanned backlog doesn't resurface
+            const widgetPlan = (p.data as DayPlan[]).map(d =>
+                d.archived ? { ...d, slots: d.slots.filter(s => s.completed) } : d);
+            WidgetBridge.setPlan({ json: JSON.stringify(widgetPlan) }).catch(() => { /* widget bridge unavailable */ });
         }
     });
 
@@ -72,7 +76,7 @@ export default function App() {
 
     const { backlog, history, today, upcoming, streak, pastDays } = useMemo(() => {
         const bl: { slot: Slot; date: string }[] = [];
-        const hist: { slot: Slot; date: string }[] = [];
+        const hist: { slot: Slot; date: string; archived?: boolean }[] = [];
         const upc: DayPlan[] = [];
         const ds: DayStat[] = [];
         const pd: DayPlan[] = [];
@@ -82,10 +86,16 @@ export default function App() {
             schedule.forEach(day => {
                 if (day.date < todayStr) {
                     day.slots.forEach(s => {
-                        if (!s.completed && s.task !== 'Revision') bl.push({ slot: s, date: day.date });
-                        else if (s.completed) hist.push({ slot: s, date: day.date });
+                        // Archived incomplete slots were folded into the live
+                        // plan by a replan — they are not catch-up anymore
+                        if (!s.completed && s.task !== 'Revision' && !day.archived) bl.push({ slot: s, date: day.date });
+                        else if (s.completed) hist.push({ slot: s, date: day.date, archived: day.archived });
                     });
-                } else if (day.date === todayStr) tp = day;
+                } else if (day.date === todayStr) {
+                    // On the day a replan runs, today is already frozen history:
+                    // show what was done, drop what moved to tomorrow
+                    tp = day.archived ? { ...day, slots: day.slots.filter(s => s.completed) } : day;
+                }
                 else upc.push(day);
 
                 if (day.date <= todayStr && day.slots.length) {

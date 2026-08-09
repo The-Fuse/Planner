@@ -1952,7 +1952,9 @@ export function TodayView({
                         <div className="space-y-1 px-1">
                             {doneToday.map(slot => (
                                 <motion.div layout key={slot.name} className="py-2">
-                                    <CompactRow slot={slot} date={dateStr} busy={busy} toggle={toggle} />
+                                    {/* After a replan, today is frozen history — the plan
+                                        already accounted for these pages, so no un-marking */}
+                                    <CompactRow slot={slot} date={dateStr} busy={busy} toggle={today?.archived ? () => {} : toggle} />
                                 </motion.div>
                             ))}
                         </div>

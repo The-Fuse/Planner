@@ -220,7 +220,7 @@ export function ProgressView({
     subjects: { name: string; pct: number; completed: number; total: number }[];
     pastDays: DayPlan[];
     streak: { current: number; best: number };
-    history: { slot: Slot; date: string }[];
+    history: { slot: Slot; date: string; archived?: boolean }[];
     toggle: (date: string, name: string, cur: boolean) => void;
     busy: string | null;
     endDate?: string | null;
@@ -299,11 +299,21 @@ export function ProgressView({
 
                 {/* ── This week (Sunday round-up) ── */}
                 {showWeek && (
-                    <div className="glass-card rounded-[24px] p-5 mb-10">
-                        <p className="text-[12px] font-medium text-on-surface-variant/55 mb-2">This week</p>
-                        <p className="text-[15px] text-on-surface/85 tabular-nums">
-                            {weekBlocks} blocks · {weekPages} pages · {fmtMinutes(Math.floor(weekSecs / 60))} studied · {weekFull}/7 full days
-                        </p>
+                    <div className="glass-card rounded-[24px] px-5 py-4 mb-10">
+                        <p className="text-[12px] font-medium text-on-surface-variant/55 mb-3.5">This week</p>
+                        <div className="grid grid-cols-4 gap-2">
+                            {[
+                                { value: String(weekBlocks), label: 'blocks' },
+                                { value: String(weekPages), label: 'pages' },
+                                { value: fmtMinutes(Math.floor(weekSecs / 60)), label: 'studied' },
+                                { value: `${weekFull}/7`, label: 'full days' },
+                            ].map(s => (
+                                <div key={s.label} className="min-w-0">
+                                    <p className="font-display text-[18px] font-semibold tabular-nums text-on-surface/90 leading-none truncate">{s.value}</p>
+                                    <p className="text-[11px] text-on-surface-variant/50 mt-1.5 whitespace-nowrap">{s.label}</p>
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 )}
 
@@ -363,12 +373,15 @@ export function ProgressView({
                                 const id = `${item.date}-${item.slot.name}`;
                                 const isLoading = busy === id;
                                 const c = subjectColor(item.slot.subject);
+                                // Archived completions are frozen history — a replan
+                                // already accounted for their pages, so no undo.
+                                const frozen = !!item.archived;
                                 return (
                                     <button
                                         key={id}
-                                        className="w-full flex items-center gap-3 py-3 px-1 text-left bg-transparent border-0 border-b border-white/[0.04] last:border-0 cursor-pointer group"
-                                        onClick={() => toggle(item.date, item.slot.name, item.slot.completed)}
-                                        title="Tap to undo"
+                                        className={`w-full flex items-center gap-3 py-3 px-1 text-left bg-transparent border-0 border-b border-white/[0.04] last:border-0 group ${frozen ? 'cursor-default' : 'cursor-pointer'}`}
+                                        onClick={frozen ? undefined : () => toggle(item.date, item.slot.name, item.slot.completed)}
+                                        title={frozen ? undefined : 'Tap to undo'}
                                     >
                                         <span className="flex-1 min-w-0">
                                             <span className={`block text-[11px] font-semibold tracking-[0.08em] uppercase ${c.text} opacity-80`}>{item.slot.subject}</span>
@@ -377,13 +390,15 @@ export function ProgressView({
                                         <span className="text-[12px] text-on-surface-variant/40 tabular-nums flex-shrink-0">
                                             {parseLocal(item.date).toLocaleString('default', { month: 'short', day: 'numeric' })}
                                         </span>
-                                        <span className="w-5 flex-shrink-0 flex justify-center">
-                                            {isLoading ? (
-                                                <span className="w-3 h-3 rounded-full border border-white/30 border-t-white animate-spin" />
-                                            ) : (
-                                                <span className="material-symbols-outlined text-[15px] text-on-surface-variant/30 group-hover:text-on-surface-variant/70 transition-colors">rotate_left</span>
-                                            )}
-                                        </span>
+                                        {!frozen && (
+                                            <span className="w-5 flex-shrink-0 flex justify-center">
+                                                {isLoading ? (
+                                                    <span className="w-3 h-3 rounded-full border border-white/30 border-t-white animate-spin" />
+                                                ) : (
+                                                    <span className="material-symbols-outlined text-[15px] text-on-surface-variant/30 group-hover:text-on-surface-variant/70 transition-colors">rotate_left</span>
+                                                )}
+                                            </span>
+                                        )}
                                     </button>
                                 );
                             })}

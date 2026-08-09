@@ -49,6 +49,10 @@ export function chapterCompletions(plan: DayPlan[]): ChapterCompletion[] {
     for (const day of plan) {
         for (const slot of day.slots) {
             if (slot.subject === 'Revision' || slot.subject === 'Buffer') continue;
+            // An archived incomplete slot's pages were re-planned into live
+            // slots — only those copies decide whether the chapter is read,
+            // so a frozen leftover can't block a chapter from recall forever.
+            if (day.archived && !slot.completed) continue;
             SEG_RE.lastIndex = 0;
             let m: RegExpExecArray | null;
             while ((m = SEG_RE.exec(slot.task)) !== null) {

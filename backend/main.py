@@ -54,10 +54,43 @@ app.add_middleware(
 # Initialize database
 init_db()
 
+
+def _ist_today():
+    """The user's calendar date (Asia/Kolkata) — the server itself runs UTC."""
+    return datetime.datetime.now(tz=zoneinfo.ZoneInfo("Asia/Kolkata")).date()
+
+
+def _load_plan_archive():
+    """Days frozen by past replans, stored as a JSON list of day dicts
+    (each already carrying "archived": true). Empty until the first replan."""
+    raw = get_preference("plan_archive")
+    if not raw:
+        return []
+    try:
+        days = json.loads(raw)
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(days, list):
+        return []
+    return [d for d in days if isinstance(d, dict) and d.get('date') and isinstance(d.get('slots'), list)]
+
+
+def _build_schedule_cache():
+    """The full plan: archived history (frozen by replans) + the live schedule.
+    Archived days keep their original slots so history, streaks and recall
+    survive a replan; any archive/live date overlap resolves in favor of live."""
+    live = generate_schedule()
+    archive = _load_plan_archive()
+    if live:
+        live_start = live[0]['date']
+        archive = [d for d in archive if d['date'] < live_start]
+    return archive + live
+
+
 # Load persistent status
 completion_status = load_progress()
 completion_dates = load_completion_dates()
-schedule_cache = generate_schedule()
+schedule_cache = _build_schedule_cache()
 
 
 def _fire_daily_notification():
@@ -130,19 +163,27 @@ def get_marks(prefix: str = ""):
 
 @app.get("/api/stats")
 def get_stats():
-    # Build stats dynamically from whatever subjects appear in the schedule
+    # Build stats dynamically from whatever subjects appear in the schedule.
+    # Archived days count only their COMPLETED slots: an archived incomplete
+    # slot's pages were folded into the live plan by a replan, so counting it
+    # too would double-book the same work. Totals therefore read as
+    # "blocks completed till now + blocks still scheduled".
     stats = {}
 
     for day in schedule_cache:
+        archived = day.get('archived', False)
         for slot in day['slots']:
             subj = slot['subject']
             if subj in ("Revision", "Buffer"):
                 continue
+            key = f"{day['date']}_{slot['name']}"
+            done = completion_status.get(key, False)
+            if archived and not done:
+                continue
             if subj not in stats:
                 stats[subj] = {"total": 0, "completed": 0}
             stats[subj]["total"] += 1
-            key = f"{day['date']}_{slot['name']}"
-            if completion_status.get(key, False):
+            if done:
                 stats[subj]["completed"] += 1
 
     completed_subjects = [subj for subj, s in stats.items() if s["total"] > 0 and s["completed"] == s["total"]]
@@ -237,8 +278,10 @@ _PAGE_RE = re.compile(r"pp\.(\d+)-(\d+)")
 
 
 def _compute_replan_preview():
-    """Simulate a fresh plan starting TODAY, folding every unread page (all
-    catch-up backlog first, then upcoming) back into the schedule. No side effects.
+    """Simulate a fresh plan starting TOMORROW (IST), folding every unread page
+    (all catch-up backlog first, then upcoming) into it. No side effects. Today
+    is left alone: whatever was completed stays history, whatever wasn't moves
+    to tomorrow.
 
     For every subject in the CURRENT plan we look at each slot's page range and
     whether that slot is completed. The resume page is the EARLIEST unread page —
@@ -247,12 +290,17 @@ def _compute_replan_preview():
     no incomplete slots is finished, so it resumes past its furthest read page
     (and the scheduler treats it as done). A subject with nothing completed simply
     stays at its current plan start.
+
+    Archived days are frozen history: their COMPLETED slots still anchor resume
+    points, but their incomplete slots are skipped — the replan that archived
+    them already folded those pages forward, so the live copies carry them.
     """
     first_page = {}       # subject -> min first page across its slots
     earliest_unread = {}  # subject -> min start page across INCOMPLETE slots
     max_completed = {}    # subject -> max end page across COMPLETED slots
 
     for day in schedule_cache:
+        archived = day.get('archived', False)
         for slot in day['slots']:
             subj = slot['subject']
             if subj in ("Revision", "Buffer"):
@@ -260,11 +308,14 @@ def _compute_replan_preview():
             ranges = _PAGE_RE.findall(slot.get('task', ''))
             if not ranges:
                 continue
+            key = f"{day['date']}_{slot['name']}"
+            done = completion_status.get(key, False)
+            if archived and not done:
+                continue
             fp = min(int(a) for a, _ in ranges)
             if subj not in first_page or fp < first_page[subj]:
                 first_page[subj] = fp
-            key = f"{day['date']}_{slot['name']}"
-            if completion_status.get(key, False):
+            if done:
                 mx = max(int(b) for _, b in ranges)
                 if subj not in max_completed or mx > max_completed[subj]:
                     max_completed[subj] = mx
@@ -272,7 +323,17 @@ def _compute_replan_preview():
                 if subj not in earliest_unread or fp < earliest_unread[subj]:
                     earliest_unread[subj] = fp
 
+    # Seed from the stored map so a subject that no longer appears in the plan
+    # (finished long ago) keeps its resume point instead of restarting at page 1
     resume_pages = {}
+    stored = get_preference("resume_pages")
+    if stored:
+        try:
+            parsed = json.loads(stored)
+            if isinstance(parsed, dict):
+                resume_pages = {str(k): int(v) for k, v in parsed.items()}
+        except (ValueError, TypeError):
+            resume_pages = {}
     for subj, fp in first_page.items():
         if subj in earliest_unread:
             # Resume from the earliest page not yet read, so all catch-up is kept
@@ -283,12 +344,12 @@ def _compute_replan_preview():
         else:
             resume_pages[subj] = fp
 
-    today = datetime.date.today()
-    sim = generate_schedule(start_date=today, resume_pages=resume_pages)
+    start = _ist_today() + datetime.timedelta(days=1)
+    sim = generate_schedule(start_date=start, resume_pages=resume_pages)
     blocks = sum(len(day['slots']) for day in sim)
     return {
-        "start": today.isoformat(),
-        "end": sim[-1]['date'] if sim else today.isoformat(),
+        "start": start.isoformat(),
+        "end": sim[-1]['date'] if sim else start.isoformat(),
         "blocks": blocks,
         "resume_pages": resume_pages,
     }
@@ -296,25 +357,39 @@ def _compute_replan_preview():
 
 @app.get("/api/replan/preview")
 def replan_preview():
-    """Preview a replan-from-today without touching anything."""
+    """Preview a replan-from-tomorrow without touching anything."""
     return _compute_replan_preview()
 
 
 @app.post("/api/replan")
 def replan():
-    """Apply a replan: persist the new start date + resume pages and rebuild
-    the cached schedule. Completion data is never touched. Once per day."""
+    """Apply a replan: freeze every day before tomorrow as archived history,
+    persist the new start date + resume pages, and rebuild the cached schedule.
+    Completion data is never touched. Once per day."""
     global schedule_cache
-    today_iso = datetime.date.today().isoformat()
+    today_iso = _ist_today().isoformat()
     if get_preference("last_replan") == today_iso:
         raise HTTPException(status_code=409, detail="Already replanned today")
 
     preview = _compute_replan_preview()
-    set_preference("schedule_start", preview["start"])
+    start = preview["start"]
+
+    # Freeze the past (previous archives included — schedule_cache already
+    # merges them) so progress, streaks and recall keep their history.
+    archive = []
+    for day in schedule_cache:
+        if day['date'] >= start or not day['slots']:
+            continue
+        frozen = copy.deepcopy(day)
+        frozen['archived'] = True
+        archive.append(frozen)
+
+    set_preference("plan_archive", json.dumps(archive))
+    set_preference("schedule_start", start)
     set_preference("resume_pages", json.dumps(preview["resume_pages"]))
     set_preference("last_replan", today_iso)
-    schedule_cache = generate_schedule()
-    return {**preview, "applied": True}
+    schedule_cache = _build_schedule_cache()
+    return {**preview, "archived_days": len(archive), "applied": True}
 
 
 @app.post("/api/notify")
