@@ -15,6 +15,9 @@ struct APIDay: Decodable {
     let date: String
     let day: String
     let slots: [APISlot]
+    /// Frozen history from before a replan — its incomplete slots were folded
+    /// into the live plan, so they are neither catch-up nor pending anywhere.
+    let archived: Bool?
 }
 
 // MARK: - Palette (mirrors frontend subjectColors.ts)
@@ -126,7 +129,11 @@ extension PlannerEntry {
         let todayStr = localDateString(now)
 
         let today = days.first { $0.date == todayStr }
-        let slots = today?.slots ?? []
+        // On the day a replan runs, today is frozen history: its incomplete
+        // slots moved to tomorrow, so only what was done still belongs here.
+        let slots = (today?.archived ?? false)
+            ? (today?.slots ?? []).filter { $0.completed }
+            : (today?.slots ?? [])
         let done = slots.filter { $0.completed }.count
 
         let rows: [TaskRow] = slots.map { s in
@@ -135,7 +142,7 @@ extension PlannerEntry {
         }
 
         var catchUp = 0
-        for d in days where d.date < todayStr {
+        for d in days where d.date < todayStr && d.archived != true {
             catchUp += d.slots.filter { !$0.completed && $0.task != "Revision" }.count
         }
 
@@ -194,26 +201,46 @@ struct Provider: TimelineProvider {
         }
     }
 
+    /// The app's handover is trusted outright for this long; older snapshots
+    /// still render, but only after a refetch attempt, so a plan changed
+    /// server-side (a replan, a mark from another device) reaches the widget
+    /// without waiting for the next app open.
+    private static let handoverTTL: TimeInterval = 3600
+
     private func fetch(completion: @escaping (PlannerEntry, Bool) -> Void) {
         // Primary source: the plan the app itself fetched, handed over through
         // the app group. Instant, offline-proof, immune to backend cold starts.
-        if let shared = UserDefaults(suiteName: "group.com.kr1da.planner")?.string(forKey: "planJSON"),
-           let data = shared.data(using: .utf8),
-           let days = try? JSONDecoder().decode([APIDay].self, from: data) {
+        let shared = UserDefaults(suiteName: "group.com.kr1da.planner")
+        let handedOver: [APIDay]? = shared?.string(forKey: "planJSON")
+            .flatMap { $0.data(using: .utf8) }
+            .flatMap { try? JSONDecoder().decode([APIDay].self, from: $0) }
+        let handedOverAt = shared?.double(forKey: "planJSONUpdated") ?? 0
+
+        if let days = handedOver,
+           Date().timeIntervalSince1970 - handedOverAt < Self.handoverTTL {
             completion(.build(from: days), true)
             return
         }
 
-        // Fallback: fetch directly (first run before the app has ever opened)
+        // Handover is old or missing — refetch. Whatever snapshot exists is
+        // still the safety net if the network (or a Render cold start) fails.
         guard let url = URL(string: "https://planner-936q.onrender.com/api/plan") else {
-            completion(.unavailable, false); return
+            if let days = handedOver { completion(.build(from: days), false) }
+            else { completion(.unavailable, false) }
+            return
         }
         var req = URLRequest(url: url)
         req.timeoutInterval = 45
         URLSession.shared.dataTask(with: req) { data, _, _ in
             if let data, let days = try? JSONDecoder().decode([APIDay].self, from: data) {
                 UserDefaults.standard.set(data, forKey: Self.cacheKey)
+                // Refresh the shared snapshot too, so a string of quiet hours
+                // doesn't refetch on every timeline tick.
+                shared?.set(String(data: data, encoding: .utf8), forKey: "planJSON")
+                shared?.set(Date().timeIntervalSince1970, forKey: "planJSONUpdated")
                 completion(.build(from: days), true)
+            } else if let days = handedOver {
+                completion(.build(from: days), false)
             } else if let cached = UserDefaults.standard.data(forKey: Self.cacheKey),
                       let days = try? JSONDecoder().decode([APIDay].self, from: cached) {
                 completion(.build(from: days), false)

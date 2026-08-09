@@ -19,6 +19,17 @@ function localToday() {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** Hand the plan to the home-screen widget. The widget only ever shows pending
+    work — archived days are stripped to their completed slots so replanned
+    backlog doesn't resurface. Called on every fetch AND every mark, so the
+    widget never lags a completion. */
+function pushPlanToWidget(plan: DayPlan[]) {
+    if (!Capacitor.isNativePlatform()) return;
+    const widgetPlan = plan.map(d =>
+        d.archived ? { ...d, slots: d.slots.filter(s => s.completed) } : d);
+    WidgetBridge.setPlan({ json: JSON.stringify(widgetPlan) }).catch(() => { /* widget bridge unavailable */ });
+}
+
 export default function App() {
     const [schedule, setSchedule] = useState<DayPlan[]>([]);
     const [stats, setStats]       = useState<Record<string, SubjectStats>>({});
@@ -35,13 +46,7 @@ export default function App() {
         setSchedule(p.data);
         setStats(st);
         try { localStorage.setItem(CACHE_KEY, JSON.stringify({ plan: p.data, stats: st })); } catch { /* quota */ }
-        if (Capacitor.isNativePlatform()) {
-            // The widget only ever shows pending work — strip archived days down
-            // to their completed slots so replanned backlog doesn't resurface
-            const widgetPlan = (p.data as DayPlan[]).map(d =>
-                d.archived ? { ...d, slots: d.slots.filter(s => s.completed) } : d);
-            WidgetBridge.setPlan({ json: JSON.stringify(widgetPlan) }).catch(() => { /* widget bridge unavailable */ });
-        }
+        pushPlanToWidget(p.data);
     });
 
     useEffect(() => {
@@ -148,11 +153,14 @@ export default function App() {
         if (busy === id) return;
         setBusy(id);
 
-        // Optimistic update
+        // Optimistic update — the widget gets the same view immediately, so a
+        // mark shows on the home screen without waiting for the next app open
         const markedOn = cur ? null : localToday();
-        setSchedule(prev => prev.map(d => d.date !== date ? d : {
+        const optimistic = schedule.map(d => d.date !== date ? d : {
             ...d, slots: d.slots.map(s => s.name === name ? { ...s, completed: !cur, completedOn: markedOn } : s)
-        }));
+        });
+        setSchedule(optimistic);
+        pushPlanToWidget(optimistic);
 
         try {
             await axios.post(`${API}/api/mark`, null, { params: { date, slot_name: name, completed: !cur, completed_on: markedOn ?? undefined } });
@@ -169,9 +177,11 @@ export default function App() {
             }
         } catch {
             // Revert on failure
-            setSchedule(prev => prev.map(d => d.date !== date ? d : {
+            const reverted = optimistic.map(d => d.date !== date ? d : {
                 ...d, slots: d.slots.map(s => s.name === name ? { ...s, completed: cur } : s)
-            }));
+            });
+            setSchedule(reverted);
+            pushPlanToWidget(reverted);
         } finally { setBusy(null); }
     };
 
