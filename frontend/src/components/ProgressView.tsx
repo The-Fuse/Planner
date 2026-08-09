@@ -248,12 +248,13 @@ export function ProgressView({
     const isSunday = new Date().getDay() === 0;
     const last7 = pastDays.slice(-7);
     const weekDates = new Set(last7.map(d => d.date));
-    let weekBlocks = 0, weekPages = 0, weekFull = 0;
-    last7.forEach(d => {
+    let weekBlocks = 0, weekPages = 0;
+    const weekDays = last7.map(d => {
         const done = d.slots.filter(s => s.completed).length;
         d.slots.forEach(s => { if (s.completed) { weekBlocks++; weekPages += pagesInTask(s.task); } });
-        if (d.slots.length > 0 && done === d.slots.length) weekFull++;
+        return { done, total: d.slots.length };
     });
+    const weekFull = weekDays.filter(w => w.total > 0 && w.done === w.total).length;
     let weekSecs = 0;
     Object.entries(studyTime).forEach(([k, sec]) => {
         if (weekDates.has(k.slice(0, 10))) weekSecs += sec;
@@ -297,23 +298,33 @@ export function ProgressView({
                     ))}
                 </div>
 
-                {/* ── This week (Sunday round-up) ── */}
+                {/* ── This week (Sunday round-up): one slim pill — label, a
+                       7-day spark-bar fingerprint, and the totals ── */}
                 {showWeek && (
-                    <div className="glass-card rounded-[24px] px-5 py-4 mb-10">
-                        <p className="text-[12px] font-medium text-on-surface-variant/55 mb-3.5">This week</p>
-                        <div className="grid grid-cols-4 gap-2">
-                            {[
-                                { value: String(weekBlocks), label: 'blocks' },
-                                { value: String(weekPages), label: 'pages' },
-                                { value: fmtMinutes(Math.floor(weekSecs / 60)), label: 'studied' },
-                                { value: `${weekFull}/7`, label: 'full days' },
-                            ].map(s => (
-                                <div key={s.label} className="min-w-0">
-                                    <p className="font-display text-[18px] font-semibold tabular-nums text-on-surface/90 leading-none truncate">{s.value}</p>
-                                    <p className="text-[11px] text-on-surface-variant/50 mt-1.5 whitespace-nowrap">{s.label}</p>
-                                </div>
-                            ))}
-                        </div>
+                    <div className="glass-card rounded-2xl px-4 py-2.5 -mt-4 mb-10 flex items-center gap-3 flex-wrap">
+                        <span className="text-[11px] font-medium text-on-surface-variant/55 flex-shrink-0">This week</span>
+                        <span className="flex items-end gap-[3px] h-[14px] flex-shrink-0" title={`${weekFull}/7 full days`} aria-hidden>
+                            {weekDays.map((w, i) => {
+                                const ratio = w.total > 0 ? w.done / w.total : 0;
+                                const full = w.total > 0 && w.done === w.total;
+                                return (
+                                    <span
+                                        key={i}
+                                        className={`w-[3px] rounded-full ${full ? 'bg-primary' : ratio > 0 ? 'bg-primary/45' : 'bg-white/[0.1]'}`}
+                                        style={{ height: `${4 + Math.round(ratio * 10)}px` }}
+                                    />
+                                );
+                            })}
+                        </span>
+                        <span className="ml-auto text-[12px] tabular-nums text-on-surface/85 whitespace-nowrap">
+                            {weekBlocks} <span className="text-on-surface-variant/45">blocks</span>
+                            <span className="text-on-surface-variant/30"> · </span>
+                            {weekPages} <span className="text-on-surface-variant/45">pages</span>
+                            <span className="text-on-surface-variant/30"> · </span>
+                            {fmtMinutes(Math.floor(weekSecs / 60))}
+                            <span className="text-on-surface-variant/30"> · </span>
+                            {weekFull}/7 <span className="text-on-surface-variant/45">days</span>
+                        </span>
                     </div>
                 )}
 
