@@ -8,16 +8,12 @@ import { ProgressView, DayStat } from './components/ProgressView';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { API } from './api';
 import { personalPace, loadStudyTime } from './insights';
+import { localToday } from './day';
 
 // Native-only bridge: hands the fetched plan to the home-screen widget
 const WidgetBridge = registerPlugin<{ setPlan(opts: { json: string }): Promise<void> }>('WidgetBridge');
 
 const CACHE_KEY = 'planner-cache-v1';
-
-function localToday() {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 /** Hand the plan to the home-screen widget. The widget only ever shows pending
     work — archived days are stripped to their completed slots so replanned
@@ -35,7 +31,8 @@ export default function App() {
     const [stats, setStats]       = useState<Record<string, SubjectStats>>({});
     const [loading, setLoading]   = useState(true);
 
-    // State (not a per-render const) so a PWA resumed after midnight rolls over
+    // State (not a per-render const) so a PWA resumed after the 6 AM
+    // rollover picks up the new day
     const [todayStr, setTodayStr] = useState(localToday);
 
     const fetchAll = () => Promise.all([

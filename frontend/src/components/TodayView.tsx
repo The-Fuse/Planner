@@ -12,6 +12,7 @@ import {
     Rating, Confidence, ReviewState, DueReview,
 } from '../revision';
 import { ensurePermission, schedulePhaseEnd, cancelPhaseEnd } from '../notify';
+import { plannerNow } from '../day';
 import {
     PomodoroState, PomodoroAction, startPomodoroActivity, updatePomodoroActivity,
     endPomodoroActivity, onPomodoroAction,
@@ -1737,7 +1738,7 @@ export function TodayView({
     const dueRevs = dueReviews(plan, reviews, confidence, todayStr);
 
     // Practice habits — daily newspaper + weekly answer writing (kept out of ring/stats)
-    const isoWeek = isoWeekId(new Date());
+    const isoWeek = isoWeekId(plannerNow());
     const newsDate = `habit_${todayStr}`;
     const newsKey = `${newsDate}_news`;
     const newsDone = !!habits[newsKey];

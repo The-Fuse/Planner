@@ -18,7 +18,9 @@ ICON_URL = f"{APP_URL}/favicon.png" if APP_URL.startswith("http") else None
 
 
 def _today_ist() -> datetime.date:
-    return datetime.datetime.now(tz=_IST).date()
+    # The planner day rolls over at 06:00 IST, matching the app — the 6 AM
+    # notification is the first moment of the new day.
+    return (datetime.datetime.now(tz=_IST) - datetime.timedelta(hours=6)).date()
 
 
 

@@ -56,8 +56,11 @@ init_db()
 
 
 def _ist_today():
-    """The user's calendar date (Asia/Kolkata) — the server itself runs UTC."""
-    return datetime.datetime.now(tz=zoneinfo.ZoneInfo("Asia/Kolkata")).date()
+    """The user's planner date (Asia/Kolkata) — the server itself runs UTC.
+    The day rolls over at 06:00 IST, not midnight: before dawn still counts
+    as the previous day, matching the frontend and the widget."""
+    now = datetime.datetime.now(tz=zoneinfo.ZoneInfo("Asia/Kolkata"))
+    return (now - datetime.timedelta(hours=6)).date()
 
 
 def _load_plan_archive():
@@ -100,7 +103,7 @@ def _fire_daily_notification():
     topic = get_preference("ntfy_topic")
     if not topic:
         return
-    today_ist = datetime.datetime.now(tz=zoneinfo.ZoneInfo("Asia/Kolkata")).date().isoformat()
+    today_ist = _ist_today().isoformat()
     if get_preference("last_notified") == today_ist:
         return
     # Regenerate schedule so the job always uses fresh date-based data
@@ -404,7 +407,7 @@ def trigger_notification(force: bool = False):
     if not topic:
         raise HTTPException(status_code=400, detail="No ntfy topic configured. Save one via POST /api/preferences with key=ntfy_topic.")
 
-    today_ist = datetime.datetime.now(tz=zoneinfo.ZoneInfo("Asia/Kolkata")).date().isoformat()
+    today_ist = _ist_today().isoformat()
     if not force and get_preference("last_notified") == today_ist:
         return {"status": "already_sent", "date": today_ist}
 

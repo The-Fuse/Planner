@@ -5,6 +5,7 @@ import { summarizeTask } from './TaskContent';
 import { subjectColor } from '../subjectColors';
 import { pagesInTask, fmtMinutes } from '../insights';
 import { overrunInsight, loadStudyTime } from '../insights';
+import { plannerNow, localToday } from '../day';
 
 export interface DayStat {
     date: string;
@@ -48,8 +49,8 @@ function ProgressRing({ pct }: { pct: number }) {
 /** First week of tracking: a quiet 7-dot strip — a month grid with one
     filled cell says nothing */
 function WeekStrip({ pastDays }: { pastDays: DayPlan[] }) {
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const now = plannerNow();
+    const todayStr = localToday();
     const monday = new Date(now);
     monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
 
@@ -128,7 +129,7 @@ function ConsistencyCalendar({ pastDays, allSubjects }: { pastDays: DayPlan[]; a
 
     if (!pastDays.length) return null;
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = localToday();
     const statByDate = new Map(dayStats.map(s => [s.date, s]));
 
     const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -254,15 +255,16 @@ export function ProgressView({
 
     // Day count since the schedule began (pastDays arrives sorted ascending)
     const prepDay = pastDays.length
-        ? Math.floor((Date.now() - parseLocal(pastDays[0].date).getTime()) / 86400000) + 1
+        ? Math.floor((plannerNow().getTime() - parseLocal(pastDays[0].date).getTime()) / 86400000) + 1
         : 0;
 
     // Learned-pace nudge for the subject running furthest over its estimate
     const studyTime = loadStudyTime();
     const insight = overrunInsight(pastDays, studyTime);
 
-    // Sunday round-up over the last 7 tracked days
-    const isSunday = new Date().getDay() === 0;
+    // Sunday round-up over the last 7 tracked days (visible through Monday's
+    // small hours — the planner day flips at 6 AM)
+    const isSunday = plannerNow().getDay() === 0;
     const last7 = pastDays.slice(-7);
     const weekDates = new Set(last7.map(d => d.date));
     let weekBlocks = 0, weekPages = 0;

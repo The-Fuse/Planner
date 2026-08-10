@@ -126,7 +126,10 @@ private func digest(task: String) -> (title: String, pages: String?) {
 extension PlannerEntry {
     static func build(from days: [APIDay]) -> PlannerEntry {
         let now = Date()
-        let todayStr = localDateString(now)
+        // The planner day rolls over at 06:00, matching the app — before dawn
+        // the widget keeps showing the previous day's plan.
+        let planNow = now.addingTimeInterval(-6 * 3600)
+        let todayStr = localDateString(planNow)
 
         let today = days.first { $0.date == todayStr }
         // On the day a replan runs, today is frozen history: its incomplete
@@ -148,8 +151,8 @@ extension PlannerEntry {
 
         var cal = Calendar(identifier: .gregorian)
         cal.firstWeekday = 2
-        let weekday = (cal.component(.weekday, from: now) + 5) % 7 // Mon = 0
-        let monday = cal.date(byAdding: .day, value: -weekday, to: cal.startOfDay(for: now))!
+        let weekday = (cal.component(.weekday, from: planNow) + 5) % 7 // Mon = 0
+        let monday = cal.date(byAdding: .day, value: -weekday, to: cal.startOfDay(for: planNow))!
         let byDate = Dictionary(uniqueKeysWithValues: days.map { ($0.date, $0) })
 
         var week: [DayMark] = []
@@ -168,7 +171,7 @@ extension PlannerEntry {
         df.dateFormat = "EEE · MMM d"
         return PlannerEntry(
             date: now,
-            dayLabel: df.string(from: now).uppercased(),
+            dayLabel: df.string(from: planNow).uppercased(),
             tasks: rows,
             doneToday: done,
             totalToday: slots.count,
