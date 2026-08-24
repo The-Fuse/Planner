@@ -176,7 +176,7 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
                 <circle cx="26" cy="26" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3" />
                 <circle
                     cx="26" cy="26" r={r} fill="none"
-                    stroke="#adc6ff" strokeWidth="3" strokeLinecap="round"
+                    stroke="#a9b6f0" strokeWidth="3" strokeLinecap="round"
                     strokeDasharray={C}
                     strokeDashoffset={C * (1 - pct)}
                     style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(0.4, 0, 0.2, 1)' }}
@@ -211,7 +211,7 @@ function CheckCircle({
                 style={
                     completed
                         ? { background: hex, opacity: 0.9 }
-                        : { border: '1.5px solid rgba(255,255,255,0.22)' }
+                        : { border: '1.5px solid rgba(255,255,255,0.4)' }
                 }
             />
             {!completed && progress > 0 && (
@@ -233,7 +233,7 @@ function CheckCircle({
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 24 }}
                     className="material-symbols-outlined relative font-bold"
-                    style={{ color: '#060808', fontSize: Math.round(size * 0.58) }}
+                    style={{ color: '#08090b', fontSize: Math.round(size * 0.58) }}
                 >
                     check
                 </motion.span>
@@ -260,13 +260,13 @@ function PagePill({ pg, dim = false }: { pg: string; dim?: boolean }) {
 function ReadingLines({ task, done }: { task: string; done: boolean }) {
     const items = parseItems(task);
     if (!items.length) return (
-        <p className={`text-[13px] leading-snug mt-1 ${done ? 'line-through text-on-surface/45' : 'text-on-surface/85'}`}>{task}</p>
+        <p className={`text-[15px] font-normal leading-snug mt-1 ${done ? 'line-through text-white/45' : 'text-white/90'}`}>{task}</p>
     );
     return (
         <div className="mt-1">
             {items.map((it, i) => (
                 <div key={i} className="flex items-center gap-3 py-[3px]">
-                    <span className={`flex-1 min-w-0 truncate text-[13px] leading-snug ${done ? 'line-through text-on-surface/45' : 'text-on-surface/85'}`}>
+                    <span className={`flex-1 min-w-0 truncate text-[15px] font-normal leading-snug ${done ? 'line-through text-white/45' : 'text-white/90'}`}>
                         {it.t}
                     </span>
                     {it.pg && <PagePill pg={it.pg} dim={done} />}
@@ -281,7 +281,7 @@ function ReadingLines({ task, done }: { task: string; done: boolean }) {
 /** iOS-style swipe row: drag the card left to reveal trailing action(s).
     Actions snap open past a threshold; tapping one runs it and closes. */
 function SwipeRow({
-    children, actions, radius = 16, shadow, border,
+    children, actions, radius = 16, shadow, border, innerGlow,
 }: {
     children: React.ReactNode;
     actions: { icon: string; label: string; hex: string; onAction: () => void }[];
@@ -290,12 +290,15 @@ function SwipeRow({
     shadow?: string;
     /** Border on the rounded container (so it follows the corners cleanly) */
     border?: string;
+    /** Inner rim light drawn by the overlay — hairline + bloom inside the edge */
+    innerGlow?: string;
 }) {
     const panelW = 76 * actions.length;
     const x = useMotionValue(0);
-    // Actions stay hidden until the drag pulls the card in — otherwise their
-    // tint bleeds through the translucent glass card at rest.
-    const panelOpacity = useTransform(x, [-panelW, -8, 0], [1, 1, 0]);
+    // The panel rides in from beyond the right edge, 1:1 with the drag —
+    // nothing ever sits behind the (possibly transparent) content, so nothing
+    // bleeds through at rest and the reveal tracks the finger exactly.
+    const panelX = useTransform(x, v => Math.max(panelW + v, 0));
 
     const close = () => animate(x, 0, { type: 'spring', stiffness: 500, damping: 44 });
     const open = () => animate(x, -panelW, { type: 'spring', stiffness: 500, damping: 44 });
@@ -312,8 +315,8 @@ function SwipeRow({
                 boxShadow: shadow ?? '0 8px 24px -16px rgba(0,0,0,0.4)',
             }}
         >
-            {/* Trailing actions, revealed from the right */}
-            <motion.div className="absolute inset-y-0 right-0 flex" style={{ width: panelW, opacity: panelOpacity }}>
+            {/* Trailing actions, sliding in from the right */}
+            <motion.div className="absolute inset-y-0 right-0 flex" style={{ width: panelW, x: panelX }}>
                 {actions.map((a, i) => (
                     <button
                         key={i}
@@ -343,15 +346,15 @@ function SwipeRow({
                 {children}
             </motion.div>
             {/* Glass edge drawn above the content so the card's backdrop-filter
-                can't paint over it, and it traces the container's radius.
-                Matches .glass-card exactly: hairline top edge, no border. */}
+                can't paint over it, and it traces the container's radius:
+                hairline top edge + a soft bloom inside the border. */}
             <div
                 aria-hidden
                 className="absolute inset-0 pointer-events-none"
                 style={{
                     borderRadius: radius,
                     border,
-                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
+                    boxShadow: innerGlow ?? 'inset 0 1px 0 rgba(255,255,255,0.1), inset 0 0 24px rgba(255,255,255,0.04)',
                 }}
             />
         </div>
@@ -385,14 +388,14 @@ function CompactRow({
                 title={onFocus && !slot.completed ? 'Start focus session' : undefined}
             >
                 <div className="flex items-baseline justify-between gap-3">
-                    <p className={`text-[10px] font-semibold tracking-[0.09em] uppercase leading-tight ${c.text} ${slot.completed ? 'opacity-60' : ''}`}>
+                    <p className={`mono-label ${slot.completed ? 'opacity-60' : ''}`} style={{ color: c.hex }}>
                         {slot.subject}
                     </p>
                     <span className="flex items-baseline gap-2 flex-shrink-0 tabular-nums">
                         {storedPage && !slot.completed && (
                             <span className="text-[11px] font-medium" style={{ color: c.hex }}>p.{storedPage}</span>
                         )}
-                        {meta && <span className="text-[11px] text-on-surface-variant/40">{meta}</span>}
+                        {meta && <span className="text-[12px] font-normal text-white/45">{meta}</span>}
                     </span>
                 </div>
                 <ReadingLines task={slot.task} done={slot.completed} />
@@ -425,13 +428,13 @@ function ListRow({
             title={slot.completed ? 'Tap to undo' : 'Tap to mark complete'}
         >
             <div className="flex items-baseline justify-between gap-3">
-                <p className={`text-[10px] font-semibold tracking-[0.09em] uppercase leading-tight ${c.text} ${slot.completed ? 'opacity-60' : ''}`}>
+                <p className={`mono-label ${slot.completed ? 'opacity-60' : ''}`} style={{ color: c.hex }}>
                     {slot.subject}
                 </p>
                 {armed ? (
-                    <span className="text-[11px] font-medium text-primary flex-shrink-0">Tap again to confirm</span>
+                    <span className="text-[12px] font-medium text-primary flex-shrink-0">Tap again to confirm</span>
                 ) : meta ? (
-                    <span className="text-[11px] text-on-surface-variant/50 tabular-nums flex-shrink-0">{meta}</span>
+                    <span className="text-[12px] font-normal text-white/45 tabular-nums flex-shrink-0">{meta}</span>
                 ) : null}
             </div>
             <ReadingLines task={slot.task} done={slot.completed} />
@@ -451,8 +454,8 @@ function SubjectChips({
     return (
         <div className="flex gap-2 -mx-4 px-4 overflow-x-auto no-scrollbar pb-1">
             <button
-                className={`flex-shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-medium whitespace-nowrap border-0 cursor-pointer transition-[color,transform] active:scale-95 ${
-                    !active ? 'glass-chip text-on-surface' : 'bg-white/[0.03] text-on-surface-variant/50 hover:text-on-surface-variant/80'
+                className={`flex-shrink-0 rounded-full px-4 py-2 text-[13px] font-normal whitespace-nowrap border-0 cursor-pointer transition-[color,background] active:scale-95 ${
+                    !active ? 'bg-white text-[#0b0b0d]' : 'bg-white/[0.07] text-white/75 hover:text-white'
                 }`}
                 onClick={() => onSelect(null)}
             >
@@ -464,12 +467,12 @@ function SubjectChips({
                 return (
                     <button
                         key={subj}
-                        className={`flex-shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-medium whitespace-nowrap border-0 cursor-pointer transition-[color,transform] active:scale-95 flex items-center gap-1.5 ${
-                            isActive ? 'glass-chip text-on-surface' : 'bg-white/[0.03] text-on-surface-variant/50 hover:text-on-surface-variant/80'
+                        className={`flex-shrink-0 rounded-full px-4 py-2 text-[13px] font-normal whitespace-nowrap border-0 cursor-pointer transition-[color,background] active:scale-95 flex items-center gap-[7px] ${
+                            isActive ? 'bg-white text-[#0b0b0d]' : 'bg-white/[0.07] text-white/75 hover:text-white'
                         }`}
                         onClick={() => onSelect(isActive ? null : subj)}
                     >
-                        <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'opacity-90' : 'opacity-40'}`} style={{ background: c.hex }} />
+                        <span className="w-[7px] h-[7px] rounded-full" style={{ background: c.hex }} />
                         {subj} · {n}
                     </button>
                 );
@@ -478,18 +481,127 @@ function SubjectChips({
     );
 }
 
-/** Tiny section label */
-function SectionLabel({ children }: { children: React.ReactNode }) {
+/** Two-letter subject code for tight spaces (orbit satellites, timeline pills) */
+function codeOf(subject: string): string {
+    const initials = subject.split(/[\s&]+/).filter(Boolean).map(w => w[0]).join('').toUpperCase();
+    return initials.length >= 2 ? initials.slice(0, 2) : subject.slice(0, 2).toUpperCase();
+}
+
+/** The "now" accent — lime, used only for the live time marker */
+const NOW_HEX = '#d8e04a';
+
+/** Schematic map of the day, 6am → 10pm: reading blocks as solid subject-colored
+    pills, newspaper as a hatched pill, recall as a quiet one, and a dashed lime
+    line at the current minute. Slot names anchor the windows; block minutes set
+    the widths — a sketch of the day's shape, not a strict calendar. */
+function DayTimeline({
+    slots, dateStr, todayStr, newsDone, recallCount,
+}: {
+    slots: Slot[]; dateStr: string; todayStr: string;
+    newsDone: boolean; recallCount: number;
+}) {
+    const START = 6, SPAN = 16, END = START + SPAN; // 6am → 10pm
+    // Weekdays study around office hours: morning starts at 8, evening at 9pm.
+    // Weekends keep the earlier, roomier windows.
+    const [ty, tm, td] = dateStr.split('-').map(Number);
+    const dow = new Date(ty, tm - 1, td).getDay();
+    const isWeekday = dow >= 1 && dow <= 5;
+    const anchorOf = (name: string, idx: number) => {
+        const n = name.toLowerCase();
+        if (n.includes('morning'))   return isWeekday ? 8 : 7.5;
+        if (n.includes('afternoon') || n.includes('noon')) return 12.5;
+        if (n.includes('evening'))   return isWeekday ? 21 : 18;
+        if (n.includes('night'))     return isWeekday ? 21 : 20;
+        return 8 + idx * 3.5;
+    };
+
+    interface Seg {
+        key: string; label: string; start: number; hours: number;
+        hex?: string; hatched?: boolean; dim: boolean;
+    }
+    const segs: Seg[] = slots.map((s, i) => {
+        const start = anchorOf(s.name, i);
+        // Clamp late blocks to the 10pm edge so a 9pm evening block doesn't
+        // run off the map
+        const hours = Math.min(Math.max((s.minutes || 60) / 60, 0.75), END - start);
+        return {
+            key: `slot-${s.name}`,
+            label: codeOf(s.subject),
+            start,
+            hours,
+            hex: subjectColor(s.subject).hex,
+            dim: s.completed,
+        };
+    });
+    segs.push({ key: 'news', label: 'News', start: 10.75, hours: 0.75, hatched: true, dim: newsDone });
+    if (recallCount > 0) segs.push({ key: 'recall', label: `R·${recallCount}`, start: 17, hours: 0.75, dim: false });
+
+    const pct = (h: number) => `${Math.min(Math.max(((h - START) / SPAN) * 100, 0), 100)}%`;
+
+    // The live marker only makes sense on today's own map, during waking hours
+    const now = plannerNow();
+    const nowH = now.getHours() + now.getMinutes() / 60;
+    const showNow = dateStr === todayStr && nowH >= START && nowH <= START + SPAN;
+
     return (
-        <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-on-surface-variant/50 mb-3 px-1">
-            {children}
-        </p>
+        <div className="card-quiet rounded-[24px] px-5 pt-4 pb-5">
+            <div className="flex justify-between text-[11px] font-normal text-white/45 tabular-nums">
+                <span className="text-white/70">6am</span>
+                <span>10am</span><span>2pm</span><span>6pm</span>
+                <span className="text-white/70">10pm</span>
+            </div>
+            <div className="relative h-[22px] lg:h-9 mt-3">
+                {/* faint hour ruler */}
+                <div className="absolute left-0 right-0 top-1/2 h-px bg-white/[0.06]" />
+                {segs.map(seg => (
+                    <div
+                        key={seg.key}
+                        title={seg.label}
+                        className="absolute top-0 bottom-0 rounded-[7px] lg:rounded-[9px] flex items-center overflow-hidden"
+                        style={{
+                            left: pct(seg.start),
+                            width: `max(${(seg.hours / SPAN) * 100}%, 18px)`,
+                            background: seg.hatched
+                                ? 'repeating-linear-gradient(115deg, rgba(255,255,255,0.14) 0 7px, rgba(255,255,255,0.04) 7px 14px)'
+                                : seg.hex ?? 'rgba(255,255,255,0.08)',
+                            opacity: seg.dim ? 0.35 : 1,
+                        }}
+                    >
+                        {/* Labels only on pills wide enough to hold them */}
+                        {seg.hours >= 1 && (
+                            <span
+                                className="hidden lg:block w-full text-center text-[11px] font-medium truncate px-1"
+                                style={{ color: seg.hex ? '#111426' : 'rgba(255,255,255,0.8)' }}
+                            >
+                                {seg.label}
+                            </span>
+                        )}
+                    </div>
+                ))}
+                {showNow && (
+                    <div className="absolute -top-1.5 -bottom-1.5 w-0" style={{ left: pct(nowH) }}>
+                        <div className="absolute inset-y-0 border-l-[1.5px] border-dashed" style={{ borderColor: `${NOW_HEX}cc` }} />
+                        <div className="absolute -top-1 -translate-x-1/2 w-1.5 h-1.5 rounded-full" style={{ background: NOW_HEX }} />
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+/** Tiny section label — mono eyebrow, optional trailing hint on the right */
+function SectionLabel({ children, hint }: { children: React.ReactNode; hint?: React.ReactNode }) {
+    return (
+        <div className="flex items-center justify-between gap-3 mb-3 px-1">
+            <p className="mono-label text-white/50">{children}</p>
+            {hint && <span className="text-[13px] font-normal text-white/50">{hint}</span>}
+        </div>
     );
 }
 
 /** Pomodoro focus session: 25 min focus / 5 min break cycles.
     Focus seconds are reported up via onStudyTick and persisted per task. */
-const BREAK_HEX = '#68d3ff';
+const BREAK_HEX = '#7fd9f0';
 
 /** A running session, mirrored to storage so tapping the notification (or any
     cold start) lands back on the timer instead of the day view. The countdown
@@ -790,7 +902,7 @@ function FocusSheet({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 24 }}
                 transition={{ type: 'spring', stiffness: 300, damping: 32 }}
-                className="fixed inset-0 z-[70] flex flex-col bg-[#060808]/95 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
+                className="fixed inset-0 z-[70] flex flex-col bg-[#08090b]/85 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
             >
                 <div className="flex justify-end">
                     <button
@@ -803,22 +915,21 @@ function FocusSheet({
                 </div>
 
                 <div className="flex-1 flex flex-col items-center justify-center text-center min-h-0">
-                    <p className={`text-[11px] font-semibold tracking-[0.14em] uppercase ${c.text} opacity-80`}>{slot.subject}</p>
+                    <p className="mono-label" style={{ color: c.hex }}>{slot.subject}</p>
                     <h2 className="font-display text-[24px] font-semibold text-on-surface tracking-tight mt-1.5">Book closed</h2>
                     <p className="text-[14px] leading-snug text-on-surface/75 mt-2 max-w-[260px]">Recall the 3 main points out loud</p>
-                    <span className="font-display text-[64px] font-semibold tabular-nums tracking-tight mt-8 leading-none text-on-surface">
+                    <span className="pixel text-[60px] mt-8 leading-none text-white">
                         {rmm}:{rss}
                     </span>
                 </div>
 
                 <div className="space-y-3">
                     <button
-                        className="w-full rounded-full py-4 text-[15px] font-semibold border-0 cursor-pointer flex items-center justify-center gap-2 active:scale-[0.985] transition-transform"
-                        style={{ background: `${c.hex}26`, border: `1.5px solid ${c.hex}59`, color: c.hex }}
+                        className="w-full rounded-full py-4 text-[16px] font-medium border-0 cursor-pointer flex items-center justify-center gap-2 active:scale-[0.985] transition-transform bg-white text-[#0b0b0d]"
                         onClick={onDone}
                     >
                         {busy ? (
-                            <span className="w-4 h-4 rounded-full border-[1.5px] border-white/25 border-t-white animate-spin" />
+                            <span className="w-4 h-4 rounded-full border-[1.5px] border-black/20 border-t-black/70 animate-spin" />
                         ) : (
                             <span className="material-symbols-outlined text-[20px]">check</span>
                         )}
@@ -843,7 +954,7 @@ function FocusSheet({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 24 }}
                 transition={{ type: 'spring', stiffness: 300, damping: 32 }}
-                className="fixed inset-0 z-[70] flex flex-col bg-[#060808]/95 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
+                className="fixed inset-0 z-[70] flex flex-col bg-[#08090b]/85 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
             >
                 <div className="flex justify-between">
                     <button
@@ -863,7 +974,7 @@ function FocusSheet({
                 </div>
 
                 <div className="flex-1 flex flex-col items-center justify-center text-center min-h-0">
-                    <p className={`text-[11px] font-semibold tracking-[0.14em] uppercase ${c.text} opacity-80`}>{slot.subject}</p>
+                    <p className="mono-label" style={{ color: c.hex }}>{slot.subject}</p>
                     <h2 className="font-display text-[24px] font-semibold text-on-surface tracking-tight mt-1.5">Where did you stop?</h2>
 
                     <div className="mt-10 flex items-center gap-7">
@@ -875,7 +986,7 @@ function FocusSheet({
                         >
                             <span className="material-symbols-outlined text-[22px]">remove</span>
                         </button>
-                        <span className="font-display text-[44px] font-semibold tabular-nums leading-none text-on-surface w-[92px]">
+                        <span className="pixel text-[42px] leading-none text-white w-[100px]">
                             {page}
                         </span>
                         <button
@@ -894,12 +1005,11 @@ function FocusSheet({
 
                 <div className="space-y-3">
                     <button
-                        className="w-full rounded-full py-4 text-[15px] font-semibold border-0 cursor-pointer flex items-center justify-center gap-2 active:scale-[0.985] transition-transform"
-                        style={{ background: `${c.hex}26`, border: `1.5px solid ${c.hex}59`, color: c.hex }}
+                        className="w-full rounded-full py-4 text-[16px] font-medium border-0 cursor-pointer flex items-center justify-center gap-2 active:scale-[0.985] transition-transform bg-white text-[#0b0b0d]"
                         onClick={finish}
                     >
                         {busy ? (
-                            <span className="w-4 h-4 rounded-full border-[1.5px] border-white/25 border-t-white animate-spin" />
+                            <span className="w-4 h-4 rounded-full border-[1.5px] border-black/20 border-t-black/70 animate-spin" />
                         ) : (
                             <span className="material-symbols-outlined text-[20px]">check</span>
                         )}
@@ -922,7 +1032,7 @@ function FocusSheet({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 24 }}
             transition={{ type: 'spring', stiffness: 300, damping: 32 }}
-            className="fixed inset-0 z-[70] flex flex-col bg-[#060808]/95 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
+            className="fixed inset-0 z-[70] flex flex-col bg-[#08090b]/85 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
         >
             <div className="flex justify-between">
                 <button
@@ -942,7 +1052,7 @@ function FocusSheet({
             </div>
 
             <div className="flex-1 flex flex-col items-center justify-center text-center min-h-0">
-                <p className={`text-[11px] font-semibold tracking-[0.14em] uppercase ${c.text} opacity-80`}>{slot.name}</p>
+                <p className="mono-label" style={{ color: c.hex }}>{slot.name}</p>
                 <h2 className="font-display text-[24px] font-semibold text-on-surface tracking-tight mt-1.5">{slot.subject}</h2>
 
                 <div className="mt-5 space-y-2 max-w-[320px] w-full">
@@ -958,7 +1068,7 @@ function FocusSheet({
 
                 {/* Phase chip */}
                 <span
-                    className="mt-9 rounded-full px-3.5 py-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase leading-none"
+                    className="mt-9 rounded-full px-4 py-2 mono-label leading-none"
                     style={{ background: `${phaseHex}1f`, color: phaseHex }}
                 >
                     {onBreak ? (longBreak ? 'Long break' : 'Break') : 'Focus'}
@@ -966,7 +1076,7 @@ function FocusSheet({
 
                 {/* Countdown — tap to pause/resume */}
                 <button
-                    className={`bg-transparent border-0 p-0 cursor-pointer font-display text-[64px] font-semibold tabular-nums tracking-tight mt-3 leading-none transition-opacity ${paused ? 'opacity-40' : 'opacity-100'} text-on-surface`}
+                    className={`bg-transparent border-0 p-0 cursor-pointer pixel text-[60px] mt-3 leading-none transition-opacity ${paused ? 'opacity-40' : 'opacity-100'} text-white`}
                     onClick={togglePause}
                     aria-label={paused ? 'Resume timer' : 'Pause timer'}
                 >
@@ -1002,12 +1112,11 @@ function FocusSheet({
             </div>
 
             <button
-                className="w-full rounded-full py-4 text-[15px] font-semibold border-0 cursor-pointer flex items-center justify-center gap-2 active:scale-[0.985] transition-transform"
-                style={{ background: `${c.hex}26`, border: `1.5px solid ${c.hex}59`, color: c.hex }}
+                className="w-full rounded-full py-4 text-[16px] font-medium border-0 cursor-pointer flex items-center justify-center gap-2 active:scale-[0.985] transition-transform bg-white text-[#0b0b0d]"
                 onClick={() => hasPages ? setEnding(true) : finish()}
             >
                 {busy ? (
-                    <span className="w-4 h-4 rounded-full border-[1.5px] border-white/25 border-t-white animate-spin" />
+                    <span className="w-4 h-4 rounded-full border-[1.5px] border-black/20 border-t-black/70 animate-spin" />
                 ) : (
                     <span className="material-symbols-outlined text-[20px]">check</span>
                 )}
@@ -1037,7 +1146,7 @@ function Stepper({
                 >
                     <span className="material-symbols-outlined text-[18px]">remove</span>
                 </button>
-                <span className="font-display text-[22px] font-semibold tabular-nums text-on-surface w-9 text-center">{value}</span>
+                <span className="pixel text-[22px] text-white w-10 text-center">{value}</span>
                 <button
                     aria-label={`Increase ${label}`}
                     disabled={value >= max}
@@ -1064,7 +1173,7 @@ function ToggleRow({ label, on, onChange }: { label: string; on: boolean; onChan
             <span className="text-[14px] text-on-surface/85">{label}</span>
             <span
                 className="relative w-[46px] h-[28px] rounded-full transition-colors flex-shrink-0"
-                style={{ background: on ? '#adc6ff' : 'rgba(255,255,255,0.12)' }}
+                style={{ background: on ? '#a9b6f0' : 'rgba(255,255,255,0.12)' }}
             >
                 <span
                     className="absolute top-[3px] w-[22px] h-[22px] rounded-full bg-white transition-all"
@@ -1102,7 +1211,7 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 24 }}
             transition={{ type: 'spring', stiffness: 300, damping: 32 }}
-            className="fixed inset-0 z-[70] flex flex-col bg-[#060808]/95 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
+            className="fixed inset-0 z-[70] flex flex-col bg-[#08090b]/85 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
         >
             <div className="flex items-center justify-between">
                 <h2 className="font-display text-[22px] font-semibold text-on-surface tracking-tight">Settings</h2>
@@ -1117,7 +1226,7 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
 
             <div className="flex-1 overflow-y-auto no-scrollbar mt-6 space-y-4">
                 <div className="glass-card rounded-[24px] px-5 py-5 space-y-5">
-                    <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-on-surface-variant/50">Session lengths</p>
+                    <p className="mono-label text-white/50">Session lengths</p>
                     <Stepper label="Focus" value={settings.focusMin} min={15} max={60} step={5}
                         onChange={v => setSettings({ focusMin: v })} />
                     <Stepper label="Break" value={settings.breakMin} min={3} max={15} step={1}
@@ -1127,18 +1236,18 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
                 </div>
 
                 <div className="glass-card rounded-[24px] px-5 py-5 space-y-4">
-                    <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-on-surface-variant/50">Sound</p>
+                    <p className="mono-label text-white/50">Sound</p>
                     <ToggleRow label="Phase chimes" on={settings.chimes} onChange={v => setSettings({ chimes: v })} />
                     <ToggleRow label="Ambient noise" on={settings.ambient} onChange={v => setSettings({ ambient: v })} />
                 </div>
 
                 <div className="glass-card rounded-[24px] px-5 py-5 space-y-4">
-                    <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-on-surface-variant/50">Memory</p>
+                    <p className="mono-label text-white/50">Memory</p>
                     <ToggleRow label="Recall after finishing" on={settings.recall} onChange={v => setSettings({ recall: v })} />
                 </div>
 
                 <div className="glass-card rounded-[24px] px-5 py-5">
-                    <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-on-surface-variant/50 mb-3">Daily reminder topic</p>
+                    <p className="mono-label text-white/50 mb-3">Daily reminder topic</p>
                     <input
                         type="text"
                         value={topic}
@@ -1172,7 +1281,8 @@ function PagePicker({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 24 }}
             transition={{ type: 'spring', stiffness: 300, damping: 32 }}
-            className="fixed inset-0 z-[70] flex flex-col bg-[#060808]/95 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
+            // z-[80]: must stack above the backlog list sheet (z-[70]), which can open it
+            className="fixed inset-0 z-[80] flex flex-col bg-[#08090b]/85 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
         >
             <div className="flex justify-end">
                 <button
@@ -1185,7 +1295,7 @@ function PagePicker({
             </div>
 
             <div className="flex-1 flex flex-col items-center justify-center text-center min-h-0">
-                <p className={`text-[11px] font-semibold tracking-[0.14em] uppercase ${c.text} opacity-80`}>{slot.subject}</p>
+                <p className="mono-label" style={{ color: c.hex }}>{slot.subject}</p>
                 <h2 className="font-display text-[24px] font-semibold text-on-surface tracking-tight mt-1.5">Pages read?</h2>
 
                 <div className="mt-10 flex items-center gap-7">
@@ -1197,7 +1307,7 @@ function PagePicker({
                     >
                         <span className="material-symbols-outlined text-[22px]">remove</span>
                     </button>
-                    <span className="font-display text-[44px] font-semibold tabular-nums leading-none text-on-surface w-[92px]">
+                    <span className="pixel text-[42px] leading-none text-white w-[100px]">
                         {page}
                     </span>
                     <button
@@ -1237,7 +1347,7 @@ function PagePicker({
 /** Confidence → dot colour + label. Warm = weak, blue = medium, green = strong. */
 const CONF_DOT: Record<Confidence, { hex: string; label: string }> = {
     weak:   { hex: '#f6a58a', label: 'Weak' },
-    medium: { hex: '#adc6ff', label: 'Medium' },
+    medium: { hex: '#a9b6f0', label: 'Medium' },
     strong: { hex: '#7ee0a8', label: 'Strong' },
 };
 
@@ -1245,7 +1355,7 @@ const CONF_DOT: Record<Confidence, { hex: string; label: string }> = {
 const RATINGS: { key: Rating; label: string; hex: string }[] = [
     { key: 'again', label: 'Again', hex: '#f6a58a' },
     { key: 'hard',  label: 'Hard',  hex: '#f5c76b' },
-    { key: 'good',  label: 'Good',  hex: '#adc6ff' },
+    { key: 'good',  label: 'Good',  hex: '#a9b6f0' },
     { key: 'easy',  label: 'Easy',  hex: '#7ee0a8' },
 ];
 
@@ -1276,7 +1386,7 @@ function RecallMoment({ slot, onDone }: { slot: Slot; onDone: () => void }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 24 }}
             transition={{ type: 'spring', stiffness: 300, damping: 32 }}
-            className="fixed inset-0 z-[70] flex flex-col bg-[#060808]/95 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
+            className="fixed inset-0 z-[70] flex flex-col bg-[#08090b]/85 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
         >
             <div className="flex justify-end">
                 <button
@@ -1289,18 +1399,17 @@ function RecallMoment({ slot, onDone }: { slot: Slot; onDone: () => void }) {
             </div>
 
             <div className="flex-1 flex flex-col items-center justify-center text-center min-h-0">
-                <p className={`text-[11px] font-semibold tracking-[0.14em] uppercase ${c.text} opacity-80`}>{slot.subject}</p>
+                <p className="mono-label" style={{ color: c.hex }}>{slot.subject}</p>
                 <h2 className="font-display text-[24px] font-semibold text-on-surface tracking-tight mt-1.5">Book closed</h2>
                 <p className="text-[14px] leading-snug text-on-surface/75 mt-2 max-w-[260px]">Recall the 3 main points out loud</p>
-                <span className="font-display text-[64px] font-semibold tabular-nums tracking-tight mt-8 leading-none text-on-surface">
+                <span className="pixel text-[60px] mt-8 leading-none text-white">
                     {mm}:{ss}
                 </span>
             </div>
 
             <div className="space-y-3">
                 <button
-                    className="w-full rounded-full py-4 text-[15px] font-semibold border-0 cursor-pointer flex items-center justify-center gap-2 active:scale-[0.985] transition-transform"
-                    style={{ background: `${c.hex}26`, border: `1.5px solid ${c.hex}59`, color: c.hex }}
+                    className="w-full rounded-full py-4 text-[16px] font-medium border-0 cursor-pointer flex items-center justify-center gap-2 active:scale-[0.985] transition-transform bg-white text-[#0b0b0d]"
                     onClick={onDone}
                 >
                     <span className="material-symbols-outlined text-[20px]">check</span>
@@ -1342,10 +1451,10 @@ function RecallSheet({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 24 }}
             transition={{ type: 'spring', stiffness: 300, damping: 32 }}
-            className="fixed inset-0 z-[70] flex flex-col bg-[#060808]/95 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
+            className="fixed inset-0 z-[70] flex flex-col bg-[#08090b]/85 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
         >
             <div className="flex justify-between">
-                <span className="text-[11px] font-semibold tracking-[0.14em] uppercase text-on-surface-variant/50 self-center">
+                <span className="mono-label text-white/50 self-center">
                     Recall
                 </span>
                 <button
@@ -1358,7 +1467,7 @@ function RecallSheet({
             </div>
 
             <div className="flex-1 flex flex-col items-center justify-center text-center min-h-0">
-                <p className={`text-[11px] font-semibold tracking-[0.14em] uppercase ${c.text} opacity-80`}>{rev.subject}</p>
+                <p className="mono-label" style={{ color: c.hex }}>{rev.subject}</p>
                 <h2 className="font-display text-[23px] font-semibold text-on-surface tracking-tight mt-2 max-w-[300px] leading-snug">
                     {rev.chapter}
                 </h2>
@@ -1427,12 +1536,11 @@ export function TodayView({
     /** Learned per-subject pace, for calibrated time estimates */
     pace?: Record<string, number>;
 }) {
-    const [catchUpOpen, setCatchUpOpen] = useState(false);
-    const [upcomingOpen, setUpcomingOpen] = useState(false);
+    // Backlog lists open as a full-screen sheet — expanding them in place
+    // pushed the rows below the fold, so the tap led nowhere visible
+    const [listSheet, setListSheet] = useState<'catchup' | 'upcoming' | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
-    const [backlogVisible, setBacklogVisible] = useState(5);
     const [subjectFilter, setSubjectFilter] = useState<string | null>(null);
-    const [upcomingVisible, setUpcomingVisible] = useState(5);
     const [upcomingFilter, setUpcomingFilter] = useState<string | null>(null);
     // Focus session target + studied time per task ("date_slot" → seconds).
     // localStorage is the offline cache; the backend is the source of truth,
@@ -1533,6 +1641,25 @@ export function TodayView({
         axios.post(`${API}/api/mark`, null, { params: { date, slot_name: name, completed: next } })
             .catch(() => setHabits(prev => ({ ...prev, [key]: !next })))
             .finally(() => setHabitBusy(prev => { const n = new Set(prev); n.delete(key); return n; }));
+
+        // Answer-writing slots are weekly booleans with no date of their own —
+        // also stamp a daily flag so the consistency calendar can show WHEN
+        // answers were written. Un-marking clears today's stamp only when no
+        // other slot of the week remains on (the plain undo-a-mistap case).
+        if (date.startsWith('habit_') && date.includes('-W')) {
+            const dayKey = `habit_${todayStr}`;
+            const stamp = (on: boolean) => {
+                setHabits(prev => ({ ...prev, [`${dayKey}_aw`]: on }));
+                axios.post(`${API}/api/mark`, null, { params: { date: dayKey, slot_name: 'aw', completed: on } })
+                    .catch(() => { /* retry next mount */ });
+            };
+            if (next) stamp(true);
+            else {
+                const othersOn = ['aw1', 'aw2', 'aw3', 'essay']
+                    .some(s => s !== name && habits[`${date}_${s}`]);
+                if (!othersOn) stamp(false);
+            }
+        }
     };
 
     // Rate a recall: advance the chapter's SM-2 state and post the full state.
@@ -1683,7 +1810,6 @@ export function TodayView({
     // A filter pointing at a fully-cleared subject falls back to All
     const activeFilter = subjectFilter && backlogCounts[subjectFilter] ? subjectFilter : null;
     const filteredBacklog = activeFilter ? backlog.filter(b => b.slot.subject === activeFilter) : backlog;
-    const visibleBacklog = filteredBacklog.slice(0, backlogVisible);
 
     // Pages remaining today, from the "pp.a-b" ranges of incomplete blocks
     const pagesLeft = slots.filter(s => !s.completed).reduce((a, s) => a + pagesInTask(s.task), 0);
@@ -1697,7 +1823,6 @@ export function TodayView({
     upcomingRows.forEach(r => { upcomingCounts[r.slot.subject] = (upcomingCounts[r.slot.subject] || 0) + 1; });
     const activeUpcomingFilter = upcomingFilter && upcomingCounts[upcomingFilter] ? upcomingFilter : null;
     const filteredUpcoming = activeUpcomingFilter ? upcomingRows.filter(r => r.slot.subject === activeUpcomingFilter) : upcomingRows;
-    const visibleUpcoming = filteredUpcoming.slice(0, upcomingVisible);
     const fmtUpcoming = (dd: string) => {
         const [uy, um, ud] = dd.split('-').map(Number);
         const dt = new Date(uy, um - 1, ud);
@@ -1731,6 +1856,8 @@ export function TodayView({
     const heroColor = hero ? subjectColor(hero.subject) : null;
     const heroItems = hero ? parseItems(hero.task) : [];
     const heroPages = hero ? pagesInTask(hero.task) : 0;
+    // Merged page span, shown as the card's headline numerals
+    const heroRange = hero ? pageRangeOf(hero.task) : { minStart: 0, maxEnd: 0, total: 0 };
     const heroEst = hero ? (calibratedMinutes(hero, pace) ?? (typeof hero.minutes === 'number' && hero.minutes > 0 ? hero.minutes : null)) : null;
     const heroLoading = hero ? busy === `${dateStr}-${hero.name}` : false;
 
@@ -1749,28 +1876,29 @@ export function TodayView({
     return (
         <main className="max-w-[560px] lg:max-w-[980px] mx-auto pb-16">
             {/* ── Header: date + settings ── */}
-            <header className="sticky-glass-header bg-[#060808]/70 backdrop-blur-lg md:static md:bg-transparent md:backdrop-blur-none px-6 z-40">
-                <div className="flex items-center justify-between gap-4 max-w-[560px] lg:max-w-[980px] mx-auto">
+            <header className="sticky-glass-header bg-[#08090b]/40 backdrop-blur-xl md:static md:bg-transparent md:backdrop-blur-none px-6 z-40">
+                <div className="flex items-start justify-between gap-4 max-w-[560px] lg:max-w-[980px] mx-auto">
                     <div className="min-w-0">
-                        <p className="text-[13px] text-on-surface-variant/50 font-medium flex items-center gap-2">
+                        <p className="text-[14px] text-white/55 font-normal flex items-center gap-2">
                             {dateObj.toLocaleString('default', { weekday: 'long' })}
                             {streak.current > 0 && (
                                 <span className="inline-flex items-center gap-0.5 text-amber-200/80">
                                     <span className="material-symbols-outlined text-[14px]">local_fire_department</span>
-                                    <span className="text-[12px] font-semibold tabular-nums">{streak.current}</span>
+                                    <span className="text-[12px] font-medium pixel">{streak.current}</span>
                                 </span>
                             )}
                         </p>
-                        <h1 className="font-display text-[28px] font-semibold text-on-surface tracking-tight leading-tight">
-                            {dateObj.toLocaleString('default', { month: 'long', day: 'numeric' })}
+                        <h1 className="font-display text-[28px] font-medium text-white leading-tight mt-0.5">
+                            {dateObj.getDate()} {dateObj.toLocaleString('default', { month: 'long' })}
                         </h1>
                     </div>
                     <button
                         aria-label="Settings"
-                        className="bg-transparent border-0 p-0 cursor-pointer text-on-surface-variant/50 flex items-center flex-shrink-0"
+                        className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 cursor-pointer text-white/75 backdrop-blur-xl"
+                        style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.14)' }}
                         onClick={() => setSettingsOpen(true)}
                     >
-                        <span className="material-symbols-outlined text-[24px]">settings</span>
+                        <span className="material-symbols-outlined text-[20px]">settings</span>
                     </button>
                 </div>
             </header>
@@ -1787,18 +1915,18 @@ export function TodayView({
                     <motion.section
                         initial={{ opacity: 0, scale: 0.97 }}
                         animate={{ opacity: 1, scale: 1 }}
-                        className="glass-card rounded-[24px] px-6 py-9 mb-8 flex flex-col items-center text-center"
+                        className="card-obsidian rounded-[26px] px-6 py-9 mb-8 flex flex-col items-center text-center"
                     >
                         <motion.div
                             initial={{ scale: 0 }}
                             animate={{ scale: 1 }}
                             transition={{ type: 'spring', stiffness: 260, damping: 18, delay: 0.1 }}
-                            className="w-14 h-14 rounded-full bg-primary/15 flex items-center justify-center mb-4"
+                            className="w-14 h-14 rounded-full bg-white flex items-center justify-center mb-4"
                         >
-                            <span className="material-symbols-outlined text-[28px] text-primary">check</span>
+                            <span className="material-symbols-outlined text-[28px] text-[#0b0b0d]">check</span>
                         </motion.div>
-                        <h2 className="text-[18px] font-semibold text-on-surface font-display">Day complete</h2>
-                        <p className="text-[13px] text-on-surface-variant/55 mt-1">
+                        <h2 className="text-[20px] font-medium text-white font-display">Day complete</h2>
+                        <p className="text-[14px] font-normal text-white/55 mt-1">
                             {streak.current > 0 ? `${streak.current}-day streak — see you tomorrow.` : 'See you tomorrow.'}
                         </p>
                     </motion.section>
@@ -1817,9 +1945,9 @@ export function TodayView({
                             className="mb-8"
                         >
                         <SwipeRow
-                            radius={24}
-                            shadow={`0 16px 40px -20px ${heroColor.hex}40`}
-                            border={`1px solid ${heroColor.hex}2b`}
+                            radius={26}
+                            shadow={heroColor.glow}
+                            innerGlow="inset 0 1px 0 rgba(255,255,255,0.32), inset 0 0 36px rgba(255,255,255,0.14)"
                             actions={[{
                                 icon: 'bookmark_add', label: 'Pages', hex: heroColor.hex,
                                 onAction: () => setPageEditTarget({ slot: hero, date: dateStr }),
@@ -1827,53 +1955,44 @@ export function TodayView({
                         >
                         <section
                             className="relative overflow-hidden cursor-pointer"
-                            style={{
-                                background: `linear-gradient(140deg, ${heroColor.hex}17 0%, rgba(255,255,255,0.03) 55%)`,
-                                backdropFilter: 'blur(20px) saturate(140%)',
-                                WebkitBackdropFilter: 'blur(20px) saturate(140%)',
-                            }}
+                            style={{ background: heroColor.grad }}
                             onClick={() => openFocus(hero, dateStr)}
                         >
-                            <div
-                                aria-hidden
-                                className="absolute -top-28 -right-20 w-72 h-72 rounded-full pointer-events-none"
-                                style={{ background: `radial-gradient(circle, ${heroColor.hex} 0%, transparent 65%)`, opacity: 0.14 }}
-                            />
                             <div className="relative p-5">
-                                {/* Slot identity, then subject as the card's title, Now pill as the state */}
-                                <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-on-surface-variant/50 mb-1">
-                                    {hero.name}
-                                </p>
-                                <div className="flex items-center justify-between gap-3">
-                                    <h2 className="font-display text-[19px] font-semibold text-on-surface tracking-tight min-w-0 truncate">
-                                        {hero.subject}
-                                    </h2>
+                                {/* Slot identity + the live state, then subject as the card's title */}
+                                <div className="flex items-start justify-between gap-3">
+                                    <p className="mono-label text-white/80 pt-1">{hero.name}</p>
                                     <span
-                                        className="flex items-center gap-1.5 rounded-full pl-2.5 pr-3 py-1.5 flex-shrink-0"
-                                        style={{ background: `${heroColor.hex}1f` }}
+                                        className="flex items-center gap-2 rounded-full pl-3 pr-3.5 py-1.5 flex-shrink-0"
+                                        style={{ background: 'rgba(255,255,255,0.2)', border: '1px solid rgba(255,255,255,0.3)' }}
                                     >
                                         <span className="relative flex w-1.5 h-1.5">
                                             {/* Ripple keyframes start and end at opacity 0 so the loop restart is invisible */}
                                             <motion.span
-                                                animate={{ scale: [1, 1, 2.4], opacity: [0, 0.55, 0] }}
+                                                animate={{ scale: [1, 1, 2.4], opacity: [0, 0.6, 0] }}
                                                 transition={{ repeat: Infinity, duration: 2.4, times: [0, 0.3, 1], ease: 'easeOut' }}
-                                                className="absolute inset-0 rounded-full"
-                                                style={{ background: heroColor.hex }}
+                                                className="absolute inset-0 rounded-full bg-white"
                                             />
-                                            <span className="w-1.5 h-1.5 rounded-full" style={{ background: heroColor.hex }} />
+                                            <span className="w-1.5 h-1.5 rounded-full bg-white" />
                                         </span>
-                                        <span className="text-[11px] font-semibold leading-none" style={{ color: heroColor.hex }}>Now</span>
+                                        <span className="text-[13px] leading-none text-white">Now</span>
                                     </span>
                                 </div>
 
-                                <div className="mt-4">
+                                <h2 className="font-display text-[24px] font-medium text-white leading-tight mt-2.5">
+                                    {hero.subject}
+                                </h2>
+
+                                <div className="mt-2.5">
                                     {heroItems.length > 0 ? heroItems.map((it, idx) => (
-                                        <div key={idx} className="flex items-start gap-3 py-[5px]">
-                                            <span className="flex-1 min-w-0 text-[15px] leading-snug text-on-surface/90">{it.t}</span>
-                                            {it.pg && <span className="mt-[2px] flex"><PagePill pg={it.pg} /></span>}
+                                        <div key={idx} className="flex items-start gap-3 py-[3px]">
+                                            <span className="flex-1 min-w-0 text-[16px] font-normal leading-snug text-white/90">{it.t}</span>
+                                            {heroItems.length > 1 && it.pg && (
+                                                <span className="mt-[3px] flex"><PagePill pg={it.pg} /></span>
+                                            )}
                                         </div>
                                     )) : (
-                                        <p className="text-[15px] leading-snug text-on-surface/90 py-[5px]">{hero.task}</p>
+                                        <p className="text-[16px] font-normal leading-snug text-white/90 py-[3px]">{hero.task}</p>
                                     )}
                                 </div>
 
@@ -1882,18 +2001,16 @@ export function TodayView({
                                     <div className="mt-4">
                                         {taskPages[studyKeyOf(dateStr, hero.name)] && (
                                             <div className="flex justify-end mb-1.5">
-                                                <span className="text-[11px] font-medium tabular-nums" style={{ color: heroColor.hex }}>
+                                                <span className="text-[11px] font-medium tabular-nums text-white/80">
                                                     p.{taskPages[studyKeyOf(dateStr, hero.name)]}
                                                 </span>
                                             </div>
                                         )}
-                                        <div className="h-1 rounded-full bg-white/[0.07] overflow-hidden">
+                                        <div className="h-1 rounded-full bg-black/20 overflow-hidden">
                                             <div
-                                                className="h-full rounded-full"
+                                                className="h-full rounded-full bg-white/85"
                                                 style={{
                                                     width: `${Math.max(2, Math.round(progressOf(hero, dateStr) * 100))}%`,
-                                                    background: heroColor.hex,
-                                                    opacity: 0.75,
                                                     transition: 'width 0.6s cubic-bezier(0.25, 1, 0.5, 1)',
                                                 }}
                                             />
@@ -1901,31 +2018,38 @@ export function TodayView({
                                     </div>
                                 )}
 
-                                {/* Footer: quiet meta + one satisfying tap target */}
-                                <div className="flex items-center justify-between mt-4 gap-3">
-                                    <span className="text-[12px] text-on-surface-variant/50 tabular-nums">
-                                        {heroPages > 0 ? `${heroPages} pages` : ''}
-                                        {heroPages > 0 && heroEst ? ` · ~${fmtMinutes(heroEst)}` : ''}
-                                        {(studyTime[studyKeyOf(dateStr, hero.name)] || 0) >= 60
-                                            ? ` · ${fmtMinutes(Math.floor((studyTime[studyKeyOf(dateStr, hero.name)] || 0) / 60))} studied`
-                                            : ''}
-                                    </span>
+                                {/* Footer: the page span in pixel numerals + one satisfying tap target */}
+                                <div className="flex items-end justify-between mt-5 gap-3">
+                                    <div className="min-w-0">
+                                        <div className="text-[13px] font-normal text-white/80 mb-1.5">
+                                            {heroPages > 0 ? `${heroPages} pages` : ''}
+                                            {heroPages > 0 && heroEst ? ` · ~${fmtMinutes(heroEst)}` : ''}
+                                            {(studyTime[studyKeyOf(dateStr, hero.name)] || 0) >= 60
+                                                ? ` · ${fmtMinutes(Math.floor((studyTime[studyKeyOf(dateStr, hero.name)] || 0) / 60))} studied`
+                                                : ''}
+                                        </div>
+                                        {heroRange.total > 0 && (
+                                            <span
+                                                className="inline-flex pixel text-[16px] leading-none text-white px-3 py-2 rounded-full"
+                                                style={{ background: 'rgba(255,255,255,0.18)', border: '1px solid rgba(255,255,255,0.25)' }}
+                                            >
+                                                {heroRange.minStart}
+                                                {heroRange.maxEnd > heroRange.minStart && `–${heroRange.maxEnd}`}
+                                            </span>
+                                        )}
+                                    </div>
                                     <motion.button
                                         aria-label="Mark complete"
                                         title="Mark complete"
                                         whileTap={{ scale: 0.92 }}
-                                        className="w-[52px] h-[52px] rounded-full flex items-center justify-center cursor-pointer p-0"
-                                        style={{
-                                            background: `${heroColor.hex}24`,
-                                            border: `1.5px solid ${heroColor.hex}59`,
-                                            color: heroColor.hex,
-                                        }}
+                                        className="w-[58px] h-[58px] rounded-full flex items-center justify-center cursor-pointer p-0 flex-shrink-0 bg-white border-0 text-[#0b0b0d]"
+                                        style={{ boxShadow: '0 12px 30px -8px rgba(0,0,0,0.45)' }}
                                         onClick={e => { e.stopPropagation(); requestComplete(dateStr, hero.name, hero.completed, hero); }}
                                     >
                                         {heroLoading ? (
-                                            <span className="w-5 h-5 rounded-full border-[1.5px] border-white/25 border-t-white animate-spin" />
+                                            <span className="w-5 h-5 rounded-full border-[1.5px] border-black/20 border-t-black/70 animate-spin" />
                                         ) : (
-                                            <span className="material-symbols-outlined text-[26px]">check</span>
+                                            <span className="material-symbols-outlined text-[28px]">check</span>
                                         )}
                                     </motion.button>
                                 </div>
@@ -1939,8 +2063,8 @@ export function TodayView({
                 {/* ── Recall: spaced-repetition; tap a chapter to self-test ── */}
                 {dueRevs.length > 0 && (
                     <section className="mb-8">
-                        <SectionLabel>Recall · {dueRevs.length}</SectionLabel>
-                        <div className="glass-card rounded-2xl px-4 py-1 overflow-hidden">
+                        <SectionLabel hint={<span className="tabular-nums">{dueRevs.length} due</span>}>Recall</SectionLabel>
+                        <div className="card-obsidian rounded-[24px] px-4 py-1 overflow-hidden">
                             <AnimatePresence initial={false} mode="popLayout">
                                 {dueRevs.map(rev => {
                                     const c = subjectColor(rev.subject);
@@ -1953,30 +2077,30 @@ export function TodayView({
                                             className="border-b border-white/[0.05] last:border-0"
                                         >
                                             <button
-                                                className="w-full flex items-center gap-3.5 py-3 text-left bg-transparent border-0 p-0 cursor-pointer"
+                                                className="w-full flex items-center gap-3 py-3.5 text-left bg-transparent border-0 p-0 cursor-pointer"
                                                 onClick={() => setRecallTarget(rev)}
                                                 aria-label={`Recall ${rev.chapter}`}
                                                 title="Tap to recall"
                                             >
                                                 <span
-                                                    className="w-2.5 h-2.5 rounded-full flex-shrink-0 ml-0.5"
+                                                    className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                                                     style={{ background: dot.hex, boxShadow: `0 0 0 3px ${dot.hex}1f` }}
                                                     title={`${rev.confidence} recall`}
                                                 />
                                                 <span className="flex-1 min-w-0">
                                                     <span className="flex items-baseline justify-between gap-3">
-                                                        <span className={`text-[10px] font-semibold tracking-[0.09em] uppercase leading-tight ${c.text}`}>
+                                                        <span className="mono-label" style={{ color: c.hex }}>
                                                             {rev.subject}
                                                         </span>
-                                                        <span className="text-[11px] text-on-surface-variant/50 tabular-nums flex-shrink-0">
+                                                        <span className="text-[12px] font-normal text-white/45 tabular-nums flex-shrink-0">
                                                             {rev.overdueDays <= 0 ? 'due today' : `${rev.overdueDays}d overdue`}
                                                         </span>
                                                     </span>
-                                                    <span className="block text-[13px] text-on-surface/85 leading-snug truncate mt-1">
+                                                    <span className="block text-[16px] font-normal text-white leading-snug truncate mt-1">
                                                         {rev.chapter}
                                                     </span>
                                                 </span>
-                                                <span className="material-symbols-outlined text-[18px] text-on-surface-variant/35 flex-shrink-0">chevron_right</span>
+                                                <span className="text-[15px] text-white/35 flex-shrink-0">›</span>
                                             </button>
                                         </motion.div>
                                     );
@@ -1987,9 +2111,9 @@ export function TodayView({
                 )}
 
                 {slots.length === 0 && (
-                    <section className="glass-card rounded-[24px] p-8 mb-8 text-center">
-                        <p className="text-[16px] font-display font-semibold text-on-surface/85">Rest day</p>
-                        <p className="text-[13px] text-on-surface-variant/55 mt-1.5">
+                    <section className="card-obsidian rounded-[24px] p-8 mb-8 text-center">
+                        <p className="text-[18px] font-display font-medium text-white">Rest day</p>
+                        <p className="text-[14px] font-normal text-white/55 mt-1.5">
                             {nextDay && nextDay.slots.length > 0
                                 ? `${nextDayLabel}: ${nextDay.slots[0].subject}${nextDay.slots.length > 1 ? ` +${nextDay.slots.length - 1} more` : ''}`
                                 : 'Nothing scheduled.'}
@@ -2005,13 +2129,16 @@ export function TodayView({
                             {laterToday.map(slot => (
                                 <motion.div layout key={slot.name}>
                                     <SwipeRow
+                                        radius={22}
+                                        border="1px solid rgba(255,255,255,0.07)"
+                                        shadow="0 22px 46px -26px rgba(0,0,0,0.85)"
                                         actions={[{
                                             icon: 'bookmark_add', label: 'Pages',
                                             hex: subjectColor(slot.subject).hex,
                                             onAction: () => setPageEditTarget({ slot, date: dateStr }),
                                         }]}
                                     >
-                                        <div className="glass-flat px-4 py-4">
+                                        <div className="card-obsidian-flat px-4 py-4">
                                             <CompactRow
                                                 slot={slot} date={dateStr} busy={busy}
                                                 toggle={(d, n, cur) => requestComplete(d, n, cur, slot)} meta={slot.name}
@@ -2043,6 +2170,19 @@ export function TodayView({
                     </section>
                 )}
 
+                {/* ── Day map: the day's shape at a glance, with a live now-line ── */}
+                {slots.length > 0 && (
+                    <section className="mb-8">
+                        <DayTimeline
+                            slots={slots}
+                            dateStr={dateStr}
+                            todayStr={todayStr}
+                            newsDone={newsDone}
+                            recallCount={dueRevs.length}
+                        />
+                    </section>
+                )}
+
               </div>{/* end primary column */}
 
               {/* Secondary column — recall, practice, and the backlog */}
@@ -2050,26 +2190,27 @@ export function TodayView({
                 {/* ── Practice: daily newspaper + weekly answer writing, tracked apart from the plan ── */}
                 <section className="mb-8">
                     <SectionLabel>Practice</SectionLabel>
-                    <div className="glass-card rounded-2xl px-4 py-1">
+                    <div className="card-obsidian rounded-[24px] px-4 py-1">
                         {/* Daily — newspaper */}
-                        <div className={`py-3 border-b border-white/[0.05] last:border-0 flex items-center gap-3.5 transition-opacity ${newsDone ? 'opacity-45' : ''}`}>
+                        <div className={`py-3.5 border-b border-white/[0.06] last:border-0 flex items-center gap-3.5 transition-opacity ${newsDone ? 'opacity-45' : ''}`}>
                             <CheckCircle
                                 completed={newsDone}
                                 loading={habitBusy.has(newsKey)}
-                                hex="#adc6ff"
+                                hex="#a9b6f0"
+                                size={24}
                                 onClick={() => toggleHabit(newsDate, 'news')}
                             />
                             <div className="flex-1 min-w-0 flex items-baseline justify-between gap-3">
-                                <span className={`text-[13px] text-on-surface/85 ${newsDone ? 'line-through' : ''}`}>Newspaper</span>
-                                <span className="text-[11px] text-on-surface-variant/50 tabular-nums flex-shrink-0">45 min</span>
+                                <span className={`text-[17px] font-normal text-white ${newsDone ? 'line-through' : ''}`}>Newspaper</span>
+                                <span className="text-[13px] font-normal text-white/50 tabular-nums flex-shrink-0">45 min</span>
                             </div>
                         </div>
                         {/* Weekly — answer writing */}
-                        <div className={`py-3 border-b border-white/[0.05] last:border-0 flex items-center gap-3.5 transition-opacity ${awDone ? 'opacity-45' : ''}`}>
+                        <div className={`py-3.5 border-b border-white/[0.06] last:border-0 flex items-center gap-3 transition-opacity ${awDone ? 'opacity-45' : ''}`}>
                             <div className="flex-1 min-w-0">
-                                <span className={`text-[13px] text-on-surface/85 ${awDone ? 'line-through' : ''}`}>Answer writing</span>
+                                <span className={`text-[17px] font-normal text-white ${awDone ? 'line-through' : ''}`}>Answer writing</span>
                             </div>
-                            <div className="flex items-center gap-2 flex-shrink-0">
+                            <div className="flex items-center gap-[7px] flex-shrink-0">
                                 {(['aw1', 'aw2', 'aw3'] as const).map((slot, i) => {
                                     const key = `${awDate}_${slot}`;
                                     return (
@@ -2077,24 +2218,24 @@ export function TodayView({
                                             <CheckCircle
                                                 completed={!!habits[key]}
                                                 loading={habitBusy.has(key)}
-                                                hex="#68d3ff"
-                                                size={18}
+                                                hex="#ffffff"
+                                                size={16}
                                                 onClick={() => toggleHabit(awDate, slot)}
                                             />
                                         </span>
                                     );
                                 })}
-                                <span title="Essay" className="flex ml-2">
+                                <span title="Essay" className="flex ml-1.5">
                                     <CheckCircle
                                         completed={!!habits[`${awDate}_essay`]}
                                         loading={habitBusy.has(`${awDate}_essay`)}
-                                        hex="#68d3ff"
-                                        size={18}
+                                        hex="#ffffff"
+                                        size={16}
                                         onClick={() => toggleHabit(awDate, 'essay')}
                                     />
                                 </span>
                             </div>
-                            <span className="text-[11px] text-on-surface-variant/50 tabular-nums flex-shrink-0">this week</span>
+                            <span className="text-[13px] font-normal text-white/50 tabular-nums flex-shrink-0">this week</span>
                         </div>
                     </div>
                 </section>
@@ -2115,13 +2256,16 @@ export function TodayView({
                                             exit={{ opacity: 0, x: 56, scale: 0.97, transition: { duration: 0.3, ease: [0.4, 0, 1, 1] } }}
                                         >
                                             <SwipeRow
+                                                radius={22}
+                                                border="1px solid rgba(255,255,255,0.07)"
+                                                shadow="0 22px 46px -26px rgba(0,0,0,0.85)"
                                                 actions={[{
                                                     icon: 'bookmark_add', label: 'Pages',
                                                     hex: subjectColor(item.slot.subject).hex,
                                                     onAction: () => setPageEditTarget({ slot: item.slot, date: item.date }),
                                                 }]}
                                             >
-                                                <div className="glass-flat px-4 py-4">
+                                                <div className="card-obsidian-flat px-4 py-4">
                                                     <CompactRow
                                                         slot={{ ...item.slot, completed: clearing.has(id) }}
                                                         date={item.date}
@@ -2142,9 +2286,9 @@ export function TodayView({
                 ) : nextDay && nextDay.slots.length > 0 ? (
                     <section className="mb-2">
                         <SectionLabel>{nextDayLabel}</SectionLabel>
-                        <div className="glass-card rounded-2xl px-4 py-1">
+                        <div className="card-obsidian rounded-[24px] px-4 py-1">
                             {nextDay.slots.map(slot => (
-                                <div key={slot.name} className="py-3 border-b border-white/[0.05] last:border-0">
+                                <div key={slot.name} className="py-3.5 border-b border-white/[0.06] last:border-0">
                                     <ListRow
                                         slot={slot}
                                         date={nextDay.date}
@@ -2159,151 +2303,71 @@ export function TodayView({
                     </section>
                 ) : null}
 
-                {/* ── Catch up / Upcoming: quiet stat cards, expand on tap ── */}
+                {/* ── Backlog: slim aggregate card. Each count opens its full list
+                       as a sheet (expanding in place hid the rows below the fold);
+                       the bar shows which subjects the catch-up is made of. ── */}
                 {(backlog.length > 0 || upcomingRows.length > 0) && (
                     <section className="mt-10">
-                        {(() => {
-                            const both = backlog.length > 0 && upcomingRows.length > 0;
-                            const tile = (
-                                label: string, count: number, meta: string,
-                                open: boolean, onClick: () => void,
-                            ) => both ? (
-                                <button
-                                    key={label}
-                                    className={`glass-card rounded-2xl p-4 text-left border-0 cursor-pointer transition-colors active:scale-[0.985] ${open ? 'bg-white/[0.06]' : ''}`}
-                                    onClick={onClick}
-                                    aria-expanded={open}
-                                >
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[12px] font-medium text-on-surface-variant/60">{label}</span>
-                                        <span className={`material-symbols-outlined text-[18px] text-on-surface-variant/50 transition-transform duration-300 ${open ? 'rotate-180' : ''}`}>
-                                            expand_more
+                        <SectionLabel>Backlog</SectionLabel>
+                        <div className="card-azure rounded-[26px] p-5">
+                            <div className="flex items-start justify-between gap-4">
+                                {backlog.length > 0 && (
+                                    <button
+                                        className="text-left bg-transparent border-0 p-0 cursor-pointer active:scale-[0.97] transition-transform"
+                                        onClick={() => setListSheet('catchup')}
+                                        aria-label="Open catch-up list"
+                                    >
+                                        <span className="pixel text-[38px] leading-none text-white block">{backlog.length}</span>
+                                        <span className="text-[12px] font-normal text-white/85 mt-1.5 flex items-center gap-0.5 whitespace-nowrap">
+                                            Catch up · {fmtShort(backlog[0].date)}
+                                            <span className="material-symbols-outlined text-[15px]">chevron_right</span>
                                         </span>
+                                    </button>
+                                )}
+                                {upcomingRows.length > 0 && (
+                                    <button
+                                        className="text-right bg-transparent border-0 p-0 cursor-pointer active:scale-[0.97] transition-transform ml-auto"
+                                        onClick={() => setListSheet('upcoming')}
+                                        aria-label="Open upcoming list"
+                                    >
+                                        <span className="pixel text-[38px] leading-none text-white block">{upcomingRows.length}</span>
+                                        <span className="text-[12px] font-normal text-white/85 mt-1.5 flex items-center justify-end gap-0.5 whitespace-nowrap">
+                                            Upcoming · {fmtUpcoming(upcomingRows[0].date)}
+                                            <span className="material-symbols-outlined text-[15px]">chevron_right</span>
+                                        </span>
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* Catch-up composition: proportional subject segments + legend */}
+                            {backlog.length > 1 && (
+                                <div className="mt-5">
+                                    <div className="flex gap-[3px] h-1.5">
+                                        {Object.entries(backlogCounts)
+                                            .sort((a, b) => b[1] - a[1])
+                                            .map(([subj, n]) => (
+                                                <div
+                                                    key={subj}
+                                                    className="rounded-full"
+                                                    style={{ flexGrow: n, minWidth: 6, background: subjectColor(subj).hex }}
+                                                    title={`${subj} · ${n}`}
+                                                />
+                                            ))}
                                     </div>
-                                    <div className="font-display text-[26px] font-semibold text-on-surface tabular-nums mt-1 leading-none">
-                                        {count}
+                                    <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3">
+                                        {Object.entries(backlogCounts)
+                                            .sort((a, b) => b[1] - a[1])
+                                            .map(([subj, n]) => (
+                                                <span key={subj} className="flex items-center gap-1.5 text-[12px] font-normal text-white/90" title={subj}>
+                                                    <span className="w-[7px] h-[7px] rounded-full" style={{ background: subjectColor(subj).hex }} />
+                                                    {codeOf(subj)}
+                                                    <span className="pixel text-[13px]">{n}</span>
+                                                </span>
+                                            ))}
                                     </div>
-                                    <div className="text-[11px] text-on-surface-variant/50 mt-1.5">{meta}</div>
-                                </button>
-                            ) : (
-                                /* Lone list — a slim row, not a giant tile for one number */
-                                <button
-                                    key={label}
-                                    className={`glass-card rounded-2xl px-5 py-4 w-full flex items-center gap-3 text-left border-0 cursor-pointer transition-colors active:scale-[0.985] ${open ? 'bg-white/[0.06]' : ''}`}
-                                    onClick={onClick}
-                                    aria-expanded={open}
-                                >
-                                    <span className="text-[13px] font-medium text-on-surface/85">{label}</span>
-                                    <span className="text-[13px] font-semibold text-on-surface tabular-nums">{count}</span>
-                                    <span className="flex-1 text-[12px] text-on-surface-variant/50">{meta}</span>
-                                    <span className={`material-symbols-outlined text-[18px] text-on-surface-variant/50 transition-transform duration-300 ${open ? 'rotate-180' : ''}`}>
-                                        expand_more
-                                    </span>
-                                </button>
-                            );
-                            return (
-                                <div className={`grid gap-3 ${both ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                                    {backlog.length > 0 && tile(
-                                        'Catch up', backlog.length, `oldest ${fmtShort(backlog[0].date)}`,
-                                        catchUpOpen, () => { setCatchUpOpen(o => !o); setUpcomingOpen(false); },
-                                    )}
-                                    {upcomingRows.length > 0 && tile(
-                                        'Upcoming', upcomingRows.length, `from ${fmtUpcoming(upcomingRows[0].date)}`,
-                                        upcomingOpen, () => { setUpcomingOpen(o => !o); setCatchUpOpen(false); },
-                                    )}
                                 </div>
-                            );
-                        })()}
-
-                        {/* Expanded backlog panel */}
-                        <AnimatePresence initial={false}>
-                            {catchUpOpen && (
-                                <motion.div
-                                    initial={{ height: 0, opacity: 0 }}
-                                    animate={{ height: 'auto', opacity: 1 }}
-                                    exit={{ height: 0, opacity: 0 }}
-                                    transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-                                    className="overflow-hidden"
-                                >
-                                    <div className="glass-card rounded-2xl px-4 py-4 mt-3">
-                                        {/* Subject filter — focus one subject at a time */}
-                                        <SubjectChips
-                                            total={backlog.length}
-                                            counts={backlogCounts}
-                                            active={activeFilter}
-                                            onSelect={s => { setSubjectFilter(s); setBacklogVisible(5); }}
-                                        />
-
-                                        <div className="mt-1 divide-y divide-white/[0.05]">
-                                            {visibleBacklog.map(item => (
-                                                <div key={`${item.date}-${item.slot.name}`} className="py-3">
-                                                    <ListRow
-                                                        slot={item.slot}
-                                                        date={item.date}
-                                                        busy={busy}
-                                                        toggle={toggle}
-                                                        meta={fmtShort(item.date)}
-                                                    />
-                                                </div>
-                                            ))}
-                                        </div>
-                                        {filteredBacklog.length > backlogVisible && (
-                                            <button
-                                                className="w-full pt-3 pb-1 text-[12px] font-medium text-on-surface-variant/50 hover:text-on-surface-variant/80 bg-transparent border-0 cursor-pointer"
-                                                onClick={() => setBacklogVisible(c => c + 25)}
-                                            >
-                                                Show more · {filteredBacklog.length - backlogVisible} left
-                                            </button>
-                                        )}
-                                    </div>
-                                </motion.div>
                             )}
-                        </AnimatePresence>
-
-                        {/* Expanded upcoming panel */}
-                        <AnimatePresence initial={false}>
-                            {upcomingOpen && (
-                                <motion.div
-                                    initial={{ height: 0, opacity: 0 }}
-                                    animate={{ height: 'auto', opacity: 1 }}
-                                    exit={{ height: 0, opacity: 0 }}
-                                    transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-                                    className="overflow-hidden"
-                                >
-                                    <div className="glass-card rounded-2xl px-4 py-4 mt-3">
-                                        {/* Subject filter — focus one subject at a time */}
-                                        <SubjectChips
-                                            total={upcomingRows.length}
-                                            counts={upcomingCounts}
-                                            active={activeUpcomingFilter}
-                                            onSelect={s => { setUpcomingFilter(s); setUpcomingVisible(5); }}
-                                        />
-
-                                        <div className="mt-1 divide-y divide-white/[0.05]">
-                                            {visibleUpcoming.map(item => (
-                                                <div key={`${item.date}-${item.slot.name}`} className="py-3">
-                                                    <ListRow
-                                                        slot={item.slot}
-                                                        date={item.date}
-                                                        busy={busy}
-                                                        toggle={toggle}
-                                                        meta={fmtUpcoming(item.date)}
-                                                    />
-                                                </div>
-                                            ))}
-                                        </div>
-                                        {filteredUpcoming.length > upcomingVisible && (
-                                            <button
-                                                className="w-full pt-3 pb-1 text-[12px] font-medium text-on-surface-variant/50 hover:text-on-surface-variant/80 bg-transparent border-0 cursor-pointer"
-                                                onClick={() => setUpcomingVisible(c => c + 25)}
-                                            >
-                                                Show more · {filteredUpcoming.length - upcomingVisible} left
-                                            </button>
-                                        )}
-                                    </div>
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
+                        </div>
                     </section>
                 )}
               </div>{/* end secondary column */}
@@ -2367,6 +2431,103 @@ export function TodayView({
                 {recallMoment && (
                     <RecallMoment slot={recallMoment.slot} onDone={finishRecallMoment} />
                 )}
+            </AnimatePresence>
+
+            {/* ── Backlog lists: full-screen, filterable, scrollable ── */}
+            <AnimatePresence>
+                {listSheet && (() => {
+                    const isCatch = listSheet === 'catchup';
+                    const rows = isCatch ? filteredBacklog : filteredUpcoming;
+                    const total = isCatch ? backlog.length : upcomingRows.length;
+                    if (!total) return null; // list emptied from inside the sheet
+                    return (
+                        <motion.div
+                            key={listSheet}
+                            initial={{ opacity: 0, y: 24 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: 24 }}
+                            transition={{ type: 'spring', stiffness: 300, damping: 32 }}
+                            className="fixed inset-0 z-[70] flex flex-col bg-[#08090b]/85 backdrop-blur-2xl pt-[calc(env(safe-area-inset-top)+1.5rem)]"
+                        >
+                            <div className="w-full max-w-[560px] mx-auto flex items-start justify-between px-6">
+                                <div>
+                                    <p className="mono-label text-white/50">
+                                        {isCatch
+                                            ? `Catch up · oldest ${fmtShort(backlog[0].date)}`
+                                            : `Upcoming · from ${fmtUpcoming(upcomingRows[0].date)}`}
+                                    </p>
+                                    <div className="flex items-baseline gap-2 mt-2">
+                                        <span className="pixel text-[34px] leading-none text-white">{total}</span>
+                                        <span className="text-[14px] font-normal text-white/55">blocks</span>
+                                    </div>
+                                </div>
+                                <button
+                                    aria-label="Close list"
+                                    className="w-10 h-10 rounded-full glass-chip flex items-center justify-center border-0 cursor-pointer text-white/70"
+                                    onClick={() => setListSheet(null)}
+                                >
+                                    <span className="material-symbols-outlined text-[20px]">close</span>
+                                </button>
+                            </div>
+                            <div className="w-full max-w-[560px] mx-auto px-6 mt-5">
+                                <SubjectChips
+                                    total={total}
+                                    counts={isCatch ? backlogCounts : upcomingCounts}
+                                    active={isCatch ? activeFilter : activeUpcomingFilter}
+                                    onSelect={isCatch ? setSubjectFilter : setUpcomingFilter}
+                                />
+                            </div>
+                            <div className="flex-1 overflow-y-auto no-scrollbar">
+                                <div className="w-full max-w-[560px] mx-auto px-6 pb-[calc(env(safe-area-inset-bottom)+2.5rem)]">
+                                    {/* Old flat-list formatting, plus swipe-for-Pages. The divider
+                                        above each row doubles as its progress bar — the filled span
+                                        in the subject's color is how far the reading has gone. */}
+                                    <div className="mt-4">
+                                        {rows.map(item => {
+                                            const prog = progressOf(item.slot, item.date);
+                                            const hex = subjectColor(item.slot.subject).hex;
+                                            return (
+                                                <div key={`${item.date}-${item.slot.name}`}>
+                                                    <div className="h-px bg-white/[0.05] overflow-hidden">
+                                                        {prog > 0 && (
+                                                            <div
+                                                                className="h-full"
+                                                                style={{ width: `${Math.max(2, Math.round(prog * 100))}%`, background: hex, opacity: 0.9 }}
+                                                            />
+                                                        )}
+                                                    </div>
+                                                    {/* radius 0 — flat list rows reveal a sharp-edged
+                                                        action, not a rounded card corner */}
+                                                    <SwipeRow
+                                                        radius={0}
+                                                        shadow="none"
+                                                        innerGlow="none"
+                                                        actions={[{
+                                                            icon: 'bookmark_add', label: 'Pages', hex,
+                                                            onAction: () => setPageEditTarget({ slot: item.slot, date: item.date }),
+                                                        }]}
+                                                    >
+                                                        {/* Transparent like the old list — the action panel
+                                                            slides in only while a drag is in progress */}
+                                                        <div className="py-3.5">
+                                                            <ListRow
+                                                                slot={item.slot}
+                                                                date={item.date}
+                                                                busy={busy}
+                                                                toggle={toggle}
+                                                                meta={isCatch ? fmtShort(item.date) : fmtUpcoming(item.date)}
+                                                            />
+                                                        </div>
+                                                    </SwipeRow>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+                        </motion.div>
+                    );
+                })()}
             </AnimatePresence>
 
             {/* ── Settings ── */}

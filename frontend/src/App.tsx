@@ -192,9 +192,13 @@ export default function App() {
 
     const [view, setView] = useState<'today' | 'progress'>('today');
 
-    useEffect(() => {
+    // Scroll to the top BEFORE the state change, not in an effect after it —
+    // the nav thumb's layoutId measures the old and new pill around the same
+    // frame, and a scroll jump in between makes it fly in vertically.
+    const switchView = (v: 'today' | 'progress') => {
         window.scrollTo(0, 0);
-    }, [view]);
+        setView(v);
+    };
 
     // Learned per-subject pace from completed, well-studied blocks (localStorage
     // is kept fresh by TodayView; recomputed whenever the plan changes)
@@ -208,59 +212,57 @@ export default function App() {
     }));
 
     if (loading) return (
-        <div className="flex h-screen items-center justify-center bg-[#060808]">
+        <div className="flex h-screen items-center justify-center bg-[#08090b]">
             <div className="w-8 h-8 rounded-full border-2 border-primary/20 border-t-primary animate-spin"></div>
         </div>
     );
 
     const navItems = [
-        { key: 'today',    label: 'Today',    icon: 'today' },
-        { key: 'progress', label: 'Progress', icon: 'monitoring' },
+        { key: 'today',    label: 'Today' },
+        { key: 'progress', label: 'Progress' },
     ] as const;
 
     return (
-        <div className="relative min-h-screen bg-[#060808] flex flex-col">
+        <div className="relative min-h-screen bg-[#08090b] flex flex-col">
 
-            {/* ── Ambient light fields — give the glass something to refract ── */}
-            <div aria-hidden className="ambient-bg">
-                <div className="ambient-blob ambient-blob--one" />
-                <div className="ambient-blob ambient-blob--two" />
-                <div className="ambient-blob ambient-blob--three" />
-            </div>
+            {/* ── Page surfaces: a coloured wash bleeding from the top (violet on
+                   Today, blue on Progress) over a fixed dotted grid ── */}
+            <div aria-hidden className={`page-wash wash-today ${view === 'today' ? 'opacity-100' : 'opacity-0'}`} />
+            <div aria-hidden className={`page-wash wash-progress ${view === 'progress' ? 'opacity-100' : 'opacity-0'}`} />
+            <div aria-hidden className="dot-grid" />
 
-            {/* ── Desktop top nav (hidden on mobile) ── */}
-            <div className="hidden md:flex fixed top-0 left-0 right-0 z-50 justify-center pt-5 pointer-events-none">
-                <nav className="backdrop-blur-xl bg-surface/30 border border-white/[0.08] rounded-full flex items-center px-1 py-1 pointer-events-auto shadow-lg">
+            {/* ── Desktop top nav (hidden on mobile) ──
+                layoutRoot: the thumb's layoutId lives in a fixed container, so
+                measure relative to it — otherwise the scroll-to-top on view
+                switch skews the measurement and the thumb flies in vertically */}
+            <motion.div layoutRoot className="hidden md:flex fixed top-0 left-0 right-0 z-50 justify-center pt-5 pointer-events-none">
+                <nav className="glass-bar rounded-full flex items-center gap-1 p-1.5 pointer-events-auto">
                     {navItems.map(({ key, label }) => (
                         <button
                             key={key}
-                            className={`relative px-5 py-2 rounded-full text-[12px] font-medium tracking-wide transition-colors duration-300 ${
-                                view === key
-                                    ? 'text-on-surface'
-                                    : 'text-on-surface-variant/40 hover:text-on-surface-variant/70'
+                            className={`relative px-8 h-9 flex items-center justify-center rounded-full text-[14px] leading-none transition-colors duration-300 bg-transparent border-0 cursor-pointer ${
+                                view === key ? 'text-[#0b0b0d] font-medium' : 'text-white/70 hover:text-white'
                             }`}
-                            onClick={() => setView(key)}
+                            onClick={() => switchView(key)}
                         >
                             {view === key && (
                                 <motion.span
                                     layoutId="nav-pill-desktop"
-                                    className="absolute inset-0 rounded-full bg-white/[0.08]"
-                                    style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.1)' }}
+                                    className="absolute inset-0 rounded-full bg-white"
+                                    style={{ boxShadow: '0 8px 24px -8px rgba(255,255,255,0.55)' }}
                                     transition={{ type: 'spring', stiffness: 400, damping: 32 }}
                                 />
                             )}
-                            <span className="relative z-10">{label}</span>
+                            <span className="relative z-10 leading-none">{label}</span>
                         </button>
                     ))}
                 </nav>
-            </div>
-
-            {/* ── iOS status bar: pure blur, no tint — the header's own glass
-                   provides the color; a tint here would stack into a solid band ── */}
-            <div aria-hidden className="md:hidden status-bar-blur" />
+            </motion.div>
 
             {/* ── Content ── */}
-            <div className="relative w-full bg-transparent min-h-screen pt-0 md:pt-20 pb-28 md:pb-0">
+            {/* On md+ the floating nav overlays this band, so the view's own
+                header (date left, settings right) shares the line with it */}
+            <div className="relative w-full bg-transparent min-h-screen pt-0 md:pt-5 pb-28 md:pb-10">
                 <div className="max-w-7xl mx-auto w-full">
                     {view === 'today' && (
                         <TodayView
@@ -297,9 +299,10 @@ export default function App() {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 16 }}
                         transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-                        className="fixed bottom-28 md:bottom-8 left-0 right-0 z-[60] flex justify-center px-4 pointer-events-none"
+                        // z-[90]: the undo snack must float over every sheet (sheets 70, page picker 80)
+                        className="fixed bottom-28 md:bottom-8 left-0 right-0 z-[90] flex justify-center px-4 pointer-events-none"
                     >
-                        <div className="glass-chip backdrop-blur-xl bg-surface/80 rounded-full pl-5 pr-1.5 py-1.5 flex items-center gap-3 pointer-events-auto shadow-2xl">
+                        <div className="glass-bar rounded-full pl-5 pr-1.5 py-1.5 flex items-center gap-3 pointer-events-auto">
                             <span className="text-[13px] text-on-surface/85">Marked complete</span>
                             <button
                                 className="rounded-full px-4 py-2 text-[13px] font-semibold text-primary bg-white/[0.07] border-0 cursor-pointer hover:bg-white/[0.12] transition-colors"
@@ -313,31 +316,33 @@ export default function App() {
             </AnimatePresence>
 
             {/* ── Mobile bottom nav: glass segmented control — the sliding thumb
-                   owns half the track, inset by the track's padding ── */}
-            <div className="md:hidden fixed bottom-6 left-0 right-0 z-50 flex justify-center px-6 pointer-events-none">
-                <nav className="backdrop-blur-xl bg-surface/40 rounded-full grid grid-cols-2 border border-white/10 shadow-2xl w-full p-1.5 pointer-events-auto">
-                    {navItems.map(({ key, label, icon }) => (
+                   is a solid white pill, dark type on top ── */}
+            {/* px-6 matches the content columns' inset, so the nav sits flush
+                with the card edges above it. layoutRoot: measure the thumb's
+                layoutId inside this fixed container, immune to page scroll. */}
+            <motion.div layoutRoot className="md:hidden fixed bottom-7 left-0 right-0 z-50 flex justify-center px-6 pointer-events-none">
+                <nav className="glass-bar rounded-full grid grid-cols-2 gap-1 w-full p-1.5 pointer-events-auto">
+                    {navItems.map(({ key, label }) => (
                         <button
                             key={key}
-                            className={`relative flex flex-col items-center justify-center gap-1 py-2 rounded-full bg-transparent border-0 cursor-pointer transition-colors duration-300 ${
-                                view === key ? 'text-primary' : 'text-on-surface-variant/50 hover:text-primary'
+                            className={`relative flex items-center justify-center py-3 rounded-full bg-transparent border-0 cursor-pointer text-[15px] transition-colors duration-300 ${
+                                view === key ? 'text-[#0b0b0d] font-medium' : 'text-white/70'
                             }`}
-                            onClick={() => setView(key)}
+                            onClick={() => switchView(key)}
                         >
                             {view === key && (
                                 <motion.span
                                     layoutId="nav-pill-mobile"
-                                    className="absolute inset-0 rounded-full bg-white/[0.08] backdrop-blur-xl"
-                                    style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.1), 0 4px 12px -6px rgba(0,0,0,0.5)' }}
+                                    className="absolute inset-0 rounded-full bg-white"
+                                    style={{ boxShadow: '0 8px 24px -8px rgba(255,255,255,0.55)' }}
                                     transition={{ type: 'spring', stiffness: 400, damping: 34 }}
                                 />
                             )}
-                            <span className="material-symbols-outlined text-[24px] relative z-10">{icon}</span>
-                            <span className={`text-[10px] tracking-wide relative z-10 ${view === key ? 'font-semibold' : 'font-medium'}`}>{label}</span>
+                            <span className="relative z-10 leading-none">{label}</span>
                         </button>
                     ))}
                 </nav>
-            </div>
+            </motion.div>
         </div>
     );
 }

@@ -4,8 +4,8 @@
 
 @layer base {
   body {
-    @apply bg-[#060808] text-[#e2e2e2] overflow-x-hidden min-h-screen;
-    font-family: 'Manrope', system-ui, sans-serif;
+    @apply bg-[#08090b] text-[#f2f2f5] overflow-x-hidden min-h-screen;
+    font-family: 'Outfit', system-ui, sans-serif;
   }
 
   /* Hide the page scroll indicator — the layout gives enough position cues */
@@ -23,7 +23,7 @@
 @layer components {
   /* ── Minimal glass material ──
      One quiet layer: flat translucency, a single hairline top edge,
-     soft lift. The ambient background provides the faint chroma. */
+     soft lift. The page wash provides the faint chroma. */
   .spatial-glass,
   .glass-card {
     position: relative;
@@ -56,80 +56,139 @@
     -webkit-backdrop-filter: blur(12px);
   }
 
-  /* ── Ambient light fields ──
-     Fixed low-opacity color gradients behind everything; they give
-     the glass blur real chroma to pick up. Pure gradients (no
-     filter: blur) so they cost almost nothing to composite. */
-  .ambient-bg {
+  /* ── Page surfaces ──
+     A single coloured wash bleeding down from the top of the page (it scrolls
+     away, so the lower screen is plain black) over a fine dotted grid that
+     stays fixed. Cheap: pure gradients, no filters. */
+  .page-wash {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 680px;
+    z-index: 0;
+    pointer-events: none;
+    transition: opacity 0.7s ease;
+  }
+  .wash-today {
+    background: radial-gradient(130% 62% at 50% -14%, #5522d8 0%, #2a0f86 26%, #12063f 50%, rgba(8, 9, 11, 0) 82%);
+  }
+  .wash-progress {
+    background: radial-gradient(130% 60% at 50% -14%, #2f80ff 0%, #1a3fb0 24%, #0c1140 48%, rgba(8, 9, 11, 0) 80%);
+  }
+  .dot-grid {
     position: fixed;
     inset: 0;
     z-index: 0;
-    overflow: hidden;
+    pointer-events: none;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+    background-size: 5px 5px;
+  }
+
+  /* ── Card materials ──
+     Three weights: a saturated hero, a deep obsidian list card, and a
+     near-flat quiet card for the long tail. Every card carries an inner
+     rim light — a bright hairline under the top edge plus a soft bloom
+     hugging the inside of the border, so surfaces read as lit from within. */
+  .card-magenta {
+    background: linear-gradient(163deg, #e6348f 0%, #c01878 38%, #7d0f57 68%, #3d0733 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.4),
+      inset 0 0 34px rgba(255, 255, 255, 0.16),
+      0 22px 50px -18px rgba(200, 20, 120, 0.45);
+  }
+  .card-azure {
+    background: linear-gradient(168deg, #2f80ff 0%, #1a4fe0 46%, #4b52ee 76%, #9a8cf5 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.4),
+      inset 0 0 34px rgba(255, 255, 255, 0.16),
+      0 22px 50px -18px rgba(30, 90, 230, 0.45);
+  }
+  .card-obsidian {
+    position: relative;
+    /* Translucent smoked glass — the page wash glows through the top of the
+       card, like the reference's dark cards */
+    background: linear-gradient(180deg, rgba(40, 40, 48, 0.55) 0%, rgba(20, 20, 25, 0.5) 55%, rgba(12, 12, 16, 0.58) 100%);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      inset 0 0 30px rgba(255, 255, 255, 0.045),
+      0 22px 46px -22px rgba(0, 0, 0, 0.8);
+  }
+  /* Top bloom — the frosted-glass-lit-from-above look of the reference cards */
+  .card-obsidian::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(120% 55% at 50% -12%, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 60%);
     pointer-events: none;
   }
-  .ambient-blob {
+  .card-quiet {
+    position: relative;
+    background: rgba(255, 255, 255, 0.035);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      inset 0 0 24px rgba(255, 255, 255, 0.03);
+  }
+  .card-quiet::before {
+    content: '';
     position: absolute;
-    will-change: transform;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(120% 50% at 50% -12%, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 55%);
+    pointer-events: none;
   }
-  .ambient-blob--one {
-    width: 90vmax;
-    height: 90vmax;
-    top: -45vmax;
-    left: -30vmax;
-    background: radial-gradient(circle, rgba(75, 142, 255, 0.05) 0%, transparent 60%);
-    animation: ambient-drift-a 60s ease-in-out infinite alternate;
+  /* Obsidian fill only — for swipe rows, where the clipping container owns the
+     radius, border and lift so they trace the same corners */
+  .card-obsidian-flat {
+    background: linear-gradient(180deg, rgba(40, 40, 48, 0.55) 0%, rgba(20, 20, 25, 0.5) 70%, rgba(12, 12, 16, 0.58) 100%);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
   }
-  .ambient-blob--two {
-    width: 80vmax;
-    height: 80vmax;
-    bottom: -40vmax;
-    right: -25vmax;
-    background: radial-gradient(circle, rgba(123, 108, 255, 0.04) 0%, transparent 60%);
-    animation: ambient-drift-b 75s ease-in-out infinite alternate;
+
+  /* ── Floating glass bar — navs and toasts ──
+     More air than a card: strong blur, low fill, rim light all around. */
+  .glass-bar {
+    background: rgba(20, 20, 26, 0.55);
+    backdrop-filter: blur(26px) saturate(160%);
+    -webkit-backdrop-filter: blur(26px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      inset 0 0 24px rgba(255, 255, 255, 0.04),
+      0 18px 40px -14px rgba(0, 0, 0, 0.85);
   }
-  .ambient-blob--three {
-    width: 60vmax;
-    height: 60vmax;
-    top: 30%;
-    left: 45%;
-    background: radial-gradient(circle, rgba(19, 156, 199, 0.03) 0%, transparent 60%);
-    animation: ambient-drift-a 90s ease-in-out infinite alternate-reverse;
+
+  /* Uppercase micro-label — section headings and card eyebrows */
+  .mono-label {
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    font-weight: 400;
   }
-  @keyframes ambient-drift-a {
-    from { transform: translate3d(0, 0, 0); }
-    to   { transform: translate3d(6vmax, 4vmax, 0); }
+
+  /* Pixel numerals — DotGothic16's glyphs are narrow, so they need air */
+  .pixel {
+    font-family: 'DotGothic16', ui-monospace, monospace;
+    font-weight: 400;
+    letter-spacing: 0.04em;
   }
-  @keyframes ambient-drift-b {
-    from { transform: translate3d(0, 0, 0); }
-    to   { transform: translate3d(-5vmax, -6vmax, 0); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .ambient-blob { animation: none; }
-  }
+
   .ultra-refined-num {
     @apply font-thin tracking-[-0.05em] leading-[0.8];
   }
 
-  /* iOS standalone status bar — blur only, no background: the sticky header
-     underneath supplies the tint; stacking another tint reads as a solid bar */
-  .status-bar-blur {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 0px;
-    z-index: 60;
-    pointer-events: none;
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-  }
-  @supports (height: env(safe-area-inset-top)) {
-    .status-bar-blur {
-      height: env(safe-area-inset-top);
-    }
-  }
-
-  /* iOS safe-area glass header — env() MUST be in real CSS, not React inline styles */
+  /* iOS safe-area glass header — env() MUST be in real CSS, not React inline
+     styles. The header's own blur covers the status bar too (its padding-top
+     spans the safe area) — a separate status-bar blur layer used to sit on
+     top, and the two blur radii met in a visible seam while scrolling. */
   .sticky-glass-header {
     position: sticky;
     top: 0;

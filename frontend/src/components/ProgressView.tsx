@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import axios from 'axios';
+import { API } from '../api';
 import { DayPlan, Slot } from '../interfaces';
 import { summarizeTask } from './TaskContent';
 import { subjectColor } from '../subjectColors';
@@ -23,24 +25,33 @@ function parseLocal(d: string) {
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-/** Overall completion as a slim animated ring, percentage in the middle */
+/** Overall completion as concentric rings on the azure card: a dotted outer
+    orbit, a thin live arc, and the percentage in pixel numerals at the centre */
 function ProgressRing({ pct }: { pct: number }) {
-    const R = 24;
+    const R = 46;                 // live arc
     const C = 2 * Math.PI * R;
     return (
-        <div className="relative w-[56px] h-[56px] flex-shrink-0">
-            <svg width="56" height="56" viewBox="0 0 56 56" className="-rotate-90">
-                <circle cx="28" cy="28" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="4" />
+        <div className="relative w-[116px] h-[116px] flex-shrink-0">
+            <svg width="116" height="116" viewBox="0 0 116 116" className="-rotate-90">
+                {/* dotted orbit — decorative frame */}
+                <circle
+                    cx="58" cy="58" r="56" fill="none"
+                    stroke="rgba(255,255,255,0.65)" strokeWidth="1.5"
+                    strokeDasharray="0.1 6" strokeLinecap="round"
+                />
+                {/* track + live arc */}
+                <circle cx="58" cy="58" r={R} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="3" />
                 <motion.circle
-                    cx="28" cy="28" r={R} fill="none" stroke="#adc6ff" strokeWidth="4"
+                    cx="58" cy="58" r={R} fill="none" stroke="#ffffff" strokeWidth="3"
                     strokeLinecap="round" strokeDasharray={C}
                     initial={{ strokeDashoffset: C }}
                     animate={{ strokeDashoffset: C * (1 - pct / 100) }}
                     transition={{ duration: 1.1, ease: [0.25, 1, 0.5, 1] }}
                 />
             </svg>
-            <span className="absolute inset-0 flex items-center justify-center font-display text-[13px] font-semibold tabular-nums text-on-surface">
-                {pct}%
+            <span className="absolute inset-0 flex flex-col items-center justify-center text-white">
+                <span className="pixel text-[26px] leading-none">{pct}%</span>
+                <span className="text-[10px] font-normal text-white/85 mt-1">complete</span>
             </span>
         </div>
     );
@@ -79,7 +90,7 @@ function WeekStrip({ pastDays }: { pastDays: DayPlan[] }) {
 
                 return (
                     <div key={ds} className="flex flex-col items-center gap-2">
-                        <span className={`text-[10px] font-medium ${isToday ? 'text-primary' : 'text-on-surface-variant/45'}`}>
+                        <span className={`mono-label ${isToday ? 'text-primary' : 'text-white/45'}`}>
                             {WEEKDAYS[i]}
                         </span>
                         <span
@@ -96,7 +107,12 @@ function WeekStrip({ pastDays }: { pastDays: DayPlan[] }) {
 
 /** Calendar-style consistency: one month per slide, chronological left→right,
     opens on the current month; filterable by subject like Catch up */
-function ConsistencyCalendar({ pastDays, allSubjects }: { pastDays: DayPlan[]; allSubjects?: string[] }) {
+function ConsistencyCalendar({ pastDays, allSubjects, habitDays }: {
+    pastDays: DayPlan[];
+    allSubjects?: string[];
+    /** Dates on which the newspaper was read / answers were written */
+    habitDays?: { news: Set<string>; aw: Set<string> };
+}) {
     const [subject, setSubject] = useState<string | null>(null);
 
     // Same subject list as the Subjects section — chips shouldn't disagree
@@ -143,8 +159,8 @@ function ConsistencyCalendar({ pastDays, allSubjects }: { pastDays: DayPlan[]; a
             {subjects.length > 1 && (
                 <div className="flex gap-2 mb-4 overflow-x-auto no-scrollbar -mx-6 px-6">
                     <button
-                        className={`flex-shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-medium whitespace-nowrap border-0 cursor-pointer transition-[color,transform] active:scale-95 ${
-                            !subject ? 'glass-chip text-on-surface' : 'bg-white/[0.03] text-on-surface-variant/50 hover:text-on-surface-variant/80'
+                        className={`flex-shrink-0 rounded-full px-4 py-2 text-[13px] font-normal whitespace-nowrap border-0 cursor-pointer transition-[color,background] active:scale-95 ${
+                            !subject ? 'bg-white text-[#0b0b0d]' : 'bg-white/[0.07] text-white/75 hover:text-white'
                         }`}
                         onClick={() => setSubject(null)}
                     >
@@ -156,18 +172,19 @@ function ConsistencyCalendar({ pastDays, allSubjects }: { pastDays: DayPlan[]; a
                         return (
                             <button
                                 key={subj}
-                                className={`flex-shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-medium whitespace-nowrap border-0 cursor-pointer transition-[color,transform] active:scale-95 flex items-center gap-1.5 ${
-                                    active ? 'glass-chip text-on-surface' : 'bg-white/[0.03] text-on-surface-variant/50 hover:text-on-surface-variant/80'
+                                className={`flex-shrink-0 rounded-full px-4 py-2 text-[13px] font-normal whitespace-nowrap border-0 cursor-pointer transition-[color,background] active:scale-95 flex items-center gap-[7px] ${
+                                    active ? 'bg-white text-[#0b0b0d]' : 'bg-white/[0.07] text-white/75 hover:text-white'
                                 }`}
                                 onClick={() => setSubject(active ? null : subj)}
                             >
-                                <span className={`w-1.5 h-1.5 rounded-full ${c.bg} ${active ? 'opacity-90' : 'opacity-40'}`} />
+                                <span className="w-[7px] h-[7px] rounded-full" style={{ background: c.hex }} />
                                 {subj}
                             </button>
                         );
                     })}
                 </div>
             )}
+            <div className="card-quiet rounded-[24px] px-4 py-4">
             <div ref={scrollRef} className="flex overflow-x-auto no-scrollbar snap-x snap-mandatory" onScroll={onScroll}>
                 {monthKeys.map(mk => {
                 const [y, m] = mk.split('-').map(Number);
@@ -180,16 +197,16 @@ function ConsistencyCalendar({ pastDays, allSubjects }: { pastDays: DayPlan[]; a
 
                 return (
                     <section key={mk} className="flex-shrink-0 w-full snap-start">
-                        <div className="flex justify-between items-baseline mb-2.5">
-                            <h4 className="font-display text-[13px] font-medium text-on-surface/80">{monthName}</h4>
-                            <span className="text-[11px] text-on-surface-variant/50 tabular-nums">{fullDays}/{monthStats.length} days</span>
+                        <div className="flex justify-between items-baseline">
+                            <h4 className="font-display text-[18px] font-medium text-white">{monthName}</h4>
+                            <span className="pixel text-[15px] text-white/60">{fullDays}/{monthStats.length}</span>
                         </div>
-                        <div className="grid grid-cols-7 gap-1.5 mb-1.5">
+                        <div className="grid grid-cols-7 gap-1.5 mt-4">
                             {WEEKDAYS.map((w, i) => (
-                                <div key={i} className="text-center text-[10px] font-medium text-on-surface-variant/45">{w}</div>
+                                <div key={i} className="text-center mono-label text-white/40">{w}</div>
                             ))}
                         </div>
-                        <div className="grid grid-cols-7 gap-1.5">
+                        <div className="grid grid-cols-7 gap-1.5 mt-2">
                             {Array.from({ length: offset }).map((_, i) => <div key={`pad-${i}`} />)}
                             {Array.from({ length: daysInMonth }).map((_, i) => {
                                 const day = i + 1;
@@ -198,23 +215,41 @@ function ConsistencyCalendar({ pastDays, allSubjects }: { pastDays: DayPlan[]; a
                                 const isToday = dateStr === todayStr;
                                 const isFuture = dateStr > todayStr;
 
-                                let cls = 'bg-white/[0.02] text-on-surface-variant/20';       // unscheduled / rest
+                                const full = !!stat && stat.total > 0 && stat.done === stat.total;
+                                let cls = 'bg-white/[0.045] text-white/45';                   // unscheduled / rest
                                 if (stat && stat.total > 0) {
                                     const ratio = stat.done / stat.total;
-                                    if (ratio === 1)      cls = 'bg-primary text-[#0a2050] font-semibold';
-                                    else if (ratio > 0)   cls = 'bg-primary/25 text-primary/90';
-                                    else                  cls = 'bg-white/[0.04] text-on-surface-variant/40';
+                                    if (ratio === 1)      cls = 'bg-primary text-[#111426] font-medium';
+                                    else if (ratio > 0)   cls = 'bg-primary/30 text-white';
+                                    else                  cls = 'bg-white/[0.045] text-white/55';
                                 }
-                                if (isFuture) cls = 'bg-transparent text-on-surface-variant/25';
+                                if (isFuture) cls = 'bg-white/[0.02] text-white/30';
+
+                                const hasNews = habitDays?.news.has(dateStr) ?? false;
+                                const hasAw = habitDays?.aw.has(dateStr) ?? false;
 
                                 return (
                                     <div
                                         key={day}
-                                        className={`aspect-square md:aspect-auto md:h-10 rounded-[10px] flex items-center justify-center text-[11px] tabular-nums ${cls}`}
-                                        style={isToday ? { boxShadow: 'inset 0 0 0 1.5px rgba(173,198,255,0.7)' } : undefined}
+                                        className={`relative aspect-square md:aspect-auto md:h-10 rounded-[11px] flex items-center justify-center text-[13px] font-normal tabular-nums ${cls}`}
+                                        style={isToday ? { boxShadow: 'inset 0 0 0 1.5px rgba(169,182,240,0.85)' } : undefined}
                                         title={stat ? `${dateStr} · ${stat.done}/${stat.total}` : dateStr}
                                     >
                                         {day}
+                                        {/* Practice dots: newspaper read / answers written that day */}
+                                        {(hasNews || hasAw) && (
+                                            <span className="absolute bottom-[3px] left-1/2 -translate-x-1/2 flex gap-[3px]" aria-hidden>
+                                                {hasNews && (
+                                                    <span
+                                                        className="w-[3px] h-[3px] rounded-full"
+                                                        style={{ background: full ? 'rgba(17,20,38,0.7)' : 'rgba(255,255,255,0.8)' }}
+                                                    />
+                                                )}
+                                                {hasAw && (
+                                                    <span className="w-[3px] h-[3px] rounded-full" style={{ background: '#7fd9f0' }} />
+                                                )}
+                                            </span>
+                                        )}
                                     </div>
                                 );
                             })}
@@ -222,6 +257,7 @@ function ConsistencyCalendar({ pastDays, allSubjects }: { pastDays: DayPlan[]; a
                     </section>
                 );
             })}
+            </div>
             </div>
 
             {monthKeys.length > 1 && (
@@ -253,14 +289,39 @@ export function ProgressView({
     const doneAll = subjects.reduce((a, s) => a + s.completed, 0);
     const overallPct = totalAll ? Math.round((doneAll / totalAll) * 100) : 0;
 
+    // Scheduled days so far, and how many of them ended fully cleared
+    const activeDays = pastDays.filter(d => d.slots.length > 0).length;
+    const fullDays = pastDays.filter(d => d.slots.length > 0 && d.slots.every(s => s.completed)).length;
+
     // Day count since the schedule began (pastDays arrives sorted ascending)
     const prepDay = pastDays.length
         ? Math.floor((plannerNow().getTime() - parseLocal(pastDays[0].date).getTime()) / 86400000) + 1
         : 0;
 
-    // Learned-pace nudge for the subject running furthest over its estimate
+    // Newspaper / answer-writing days for the calendar dots: localStorage
+    // seeds instant paint, the server's habit marks win on arrival
+    const [habitDays, setHabitDays] = useState<{ news: Set<string>; aw: Set<string> }>({ news: new Set(), aw: new Set() });
+    useEffect(() => {
+        const digest = (m: Record<string, boolean>) => {
+            const news = new Set<string>(), aw = new Set<string>();
+            Object.entries(m).forEach(([k, v]) => {
+                if (!v) return;
+                const mm = k.match(/^habit_(\d{4}-\d{2}-\d{2})_(news|aw)$/);
+                if (mm) (mm[2] === 'news' ? news : aw).add(mm[1]);
+            });
+            return { news, aw };
+        };
+        try { setHabitDays(digest(JSON.parse(localStorage.getItem('planner-habits-v1') || '{}'))); } catch { /* no cache */ }
+        axios.get(`${API}/api/marks`, { params: { prefix: 'habit_' } })
+            .then(res => setHabitDays(digest(res.data && typeof res.data === 'object' ? res.data : {})))
+            .catch(() => { /* offline — cache stands */ });
+    }, []);
+
+    // Learned-pace nudge for the subject running furthest over its estimate;
+    // shown as a floating chip, dismissible for the session
     const studyTime = loadStudyTime();
     const insight = overrunInsight(pastDays, studyTime);
+    const [insightGone, setInsightGone] = useState(false);
 
     // Sunday round-up over the last 7 tracked days (visible through Monday's
     // small hours — the planner day flips at 6 AM)
@@ -282,17 +343,17 @@ export function ProgressView({
 
     return (
         <main className="max-w-[560px] lg:max-w-[980px] mx-auto pb-16">
-            <header className="sticky-glass-header bg-[#060808]/70 backdrop-blur-lg md:static md:bg-transparent md:backdrop-blur-none px-6 z-40">
+            <header className="sticky-glass-header bg-[#08090b]/40 backdrop-blur-xl md:static md:bg-transparent md:backdrop-blur-none px-6 z-40">
                 <div className="max-w-[560px] lg:max-w-[980px] mx-auto">
                     {prepDay > 0 && (
-                        <p className="text-[13px] text-on-surface-variant/50 font-medium">
+                        <p className="text-[14px] font-normal text-white/55">
                             Day {prepDay} of preparation
                             {endDate ? (
-                                <span className="text-on-surface-variant/40"> · finishes {parseLocal(endDate).toLocaleString('default', { month: 'short', day: 'numeric' })}</span>
+                                <span className="text-white/45"> · finishes {parseLocal(endDate).toLocaleString('default', { month: 'short', day: 'numeric' })}</span>
                             ) : null}
                         </p>
                     )}
-                    <h1 className="font-display text-[24px] font-semibold text-on-surface tracking-tight leading-tight">Progress</h1>
+                    <h1 className="font-display text-[28px] font-medium text-white leading-tight mt-0.5">Progress</h1>
                 </div>
             </header>
 
@@ -302,69 +363,94 @@ export function ProgressView({
             <div className="px-6 lg:grid lg:grid-cols-2 lg:gap-x-0 lg:items-stretch">
               {/* Primary column — headline stats and consistency */}
               <div className="lg:pr-10">
-                {/* ── Learned-pace nudge ── */}
-                {insight && (
-                    <p className="text-[12px] text-on-surface-variant/55 mt-4 leading-snug">{insight}</p>
+                {/* ── Learned-pace nudge: floating glass chip, dismissible ── */}
+                {insight && !insightGone && (
+                    <div className="card-quiet rounded-2xl px-4 py-3 mt-4 flex items-start gap-3">
+                        <span className="material-symbols-outlined text-[16px] mt-[1px]" style={{ color: 'rgba(216,224,74,0.8)' }}>insights</span>
+                        <p className="flex-1 text-[12px] font-normal leading-snug text-white/70">{insight}</p>
+                        <button
+                            aria-label="Dismiss insight"
+                            className="w-6 h-6 -mr-1 rounded-full bg-transparent border-0 cursor-pointer flex items-center justify-center text-white/40 hover:text-white/80"
+                            onClick={() => setInsightGone(true)}
+                        >
+                            <span className="material-symbols-outlined text-[14px]">close</span>
+                        </button>
+                    </div>
                 )}
 
                 {/* ── Overview: completion ring, blocks, streaks — one card ── */}
-                <div className="glass-card rounded-[24px] px-5 py-4 mt-5 mb-10 flex items-center gap-4">
+                <div className="card-azure rounded-[26px] px-5 py-5 mt-5 mb-10 flex items-center gap-5">
                     <ProgressRing pct={overallPct} />
                     <div className="flex-1 min-w-0">
-                        <p className="font-display text-[20px] font-semibold tabular-nums text-on-surface leading-none">
-                            {doneAll}<span className="text-[15px] text-on-surface-variant/40"> / {totalAll}</span>
+                        <p className="flex items-baseline gap-1.5 text-white">
+                            <span className="pixel text-[38px] leading-none">{doneAll}</span>
+                            <span className="pixel text-[20px] text-white/70">/{totalAll}</span>
                         </p>
-                        <p className="text-[11px] text-on-surface-variant/50 mt-1.5">blocks completed</p>
-                    </div>
-                    <div className="text-right flex-shrink-0">
-                        <p className={`font-display text-[20px] font-semibold tabular-nums leading-none flex items-center justify-end gap-0.5 ${streak.current > 0 ? 'text-amber-200/95' : 'text-on-surface'}`}>
-                            {streak.current > 0 && (
-                                <span className="material-symbols-outlined text-[18px]">local_fire_department</span>
-                            )}
-                            {streak.current}
+                        <p className="text-[13px] font-normal text-white/85 mt-1">blocks completed</p>
+                        <p className="flex items-baseline gap-2 mt-3.5">
+                            <span className={`pixel text-[24px] leading-none flex items-center gap-0.5 ${streak.current > 0 ? 'text-amber-200' : 'text-white'}`}>
+                                {streak.current > 0 && (
+                                    <span className="material-symbols-outlined text-[19px]">local_fire_department</span>
+                                )}
+                                {streak.current}
+                            </span>
+                            <span className="text-[13px] font-normal text-white/85">day streak · best {streak.best}</span>
                         </p>
-                        <p className="text-[11px] text-on-surface-variant/50 mt-1.5">day streak · best {streak.best}</p>
                     </div>
                 </div>
 
                 {/* ── This week (Sunday round-up): one slim pill — label, a
                        7-day spark-bar fingerprint, and the totals ── */}
                 {showWeek && (
-                    <div className="glass-card rounded-2xl px-4 py-2.5 -mt-4 mb-10 flex items-center gap-3 flex-wrap">
-                        <span className="text-[11px] font-medium text-on-surface-variant/55 flex-shrink-0">This week</span>
-                        <span className="flex items-end gap-[3px] h-[14px] flex-shrink-0" title={`${weekFull}/7 full days`} aria-hidden>
-                            {weekDays.map((w, i) => {
-                                const ratio = w.total > 0 ? w.done / w.total : 0;
-                                const full = w.total > 0 && w.done === w.total;
-                                return (
-                                    <span
-                                        key={i}
-                                        className={`w-[3px] rounded-full ${full ? 'bg-primary' : ratio > 0 ? 'bg-primary/45' : 'bg-white/[0.1]'}`}
-                                        style={{ height: `${4 + Math.round(ratio * 10)}px` }}
-                                    />
-                                );
-                            })}
-                        </span>
-                        <span className="ml-auto text-[12px] tabular-nums text-on-surface/85 whitespace-nowrap">
-                            {weekBlocks} <span className="text-on-surface-variant/45">blocks</span>
-                            <span className="text-on-surface-variant/30"> · </span>
-                            {weekPages} <span className="text-on-surface-variant/45">pages</span>
-                            <span className="text-on-surface-variant/30"> · </span>
-                            {fmtMinutes(Math.floor(weekSecs / 60))}
-                            <span className="text-on-surface-variant/30"> · </span>
-                            {weekFull}/7 <span className="text-on-surface-variant/45">days</span>
-                        </span>
+                    <div className="card-quiet rounded-[20px] px-4 py-3.5 -mt-4 mb-10">
+                        <div className="flex items-center justify-between gap-3">
+                            <span className="mono-label text-white/50">This week</span>
+                            <span className="flex items-end gap-[3px] h-[14px]" title={`${weekFull}/7 full days`} aria-hidden>
+                                {weekDays.map((w, i) => {
+                                    const ratio = w.total > 0 ? w.done / w.total : 0;
+                                    const full = w.total > 0 && w.done === w.total;
+                                    return (
+                                        <span
+                                            key={i}
+                                            className={`w-[3px] rounded-full ${full ? 'bg-primary' : ratio > 0 ? 'bg-primary/45' : 'bg-white/[0.1]'}`}
+                                            style={{ height: `${4 + Math.round(ratio * 10)}px` }}
+                                        />
+                                    );
+                                })}
+                            </span>
+                        </div>
+                        {/* Pixel-numeral round-up; time appears once there is any */}
+                        <div className="flex items-baseline flex-wrap gap-x-4 gap-y-1.5 mt-2.5">
+                            <span className="flex items-baseline gap-1.5">
+                                <span className="pixel text-[18px] leading-none text-white">{weekBlocks}</span>
+                                <span className="text-[12px] font-normal text-white/50">blocks</span>
+                            </span>
+                            <span className="flex items-baseline gap-1.5">
+                                <span className="pixel text-[18px] leading-none text-white">{weekPages}</span>
+                                <span className="text-[12px] font-normal text-white/50">pages</span>
+                            </span>
+                            {weekSecs >= 60 && (
+                                <span className="pixel text-[18px] leading-none text-white">{fmtMinutes(Math.floor(weekSecs / 60))}</span>
+                            )}
+                            <span className="flex items-baseline gap-1.5 ml-auto">
+                                <span className="pixel text-[18px] leading-none text-white">{weekFull}/7</span>
+                                <span className="text-[12px] font-normal text-white/50">days</span>
+                            </span>
+                        </div>
                     </div>
                 )}
 
                 {/* ── Consistency ── */}
                 {pastDays.length > 0 && (
                     <section className="mb-10">
-                        <h3 className="text-[12px] font-medium text-on-surface-variant/55 mb-4">Consistency</h3>
+                        <div className="flex items-center justify-between gap-3 mb-4 px-1">
+                            <h3 className="mono-label text-white/50">Consistency</h3>
+                            <span className="text-[13px] font-normal text-white/50 tabular-nums">{fullDays}/{activeDays} days</span>
+                        </div>
                         {pastDays.length < 7 ? (
                             <WeekStrip pastDays={pastDays} />
                         ) : (
-                            <ConsistencyCalendar pastDays={pastDays} allSubjects={subjects.map(s => s.name)} />
+                            <ConsistencyCalendar pastDays={pastDays} allSubjects={subjects.map(s => s.name)} habitDays={habitDays} />
                         )}
                     </section>
                 )}
@@ -376,30 +462,35 @@ export function ProgressView({
                 {/* ── Subjects ── */}
                 {subjects.length > 0 && (
                     <section className="mb-10">
-                        <h3 className="text-[12px] font-medium text-on-surface-variant/55 mb-1">Subjects</h3>
-                        <div>
-                            {subjects.map(s => {
-                                const c = subjectColor(s.name);
-                                return (
-                                    <div key={s.name} className="py-3.5 border-b border-white/[0.04] last:border-0">
-                                        <div className="flex justify-between items-baseline mb-2.5">
-                                            <span className="flex items-center gap-2 text-[13px] font-medium text-on-surface/85">
-                                                <span className={`w-1.5 h-1.5 rounded-full ${c.bg} opacity-70`} />
-                                                {s.name}
-                                            </span>
-                                            <span className="text-[12px] text-on-surface-variant/45 tabular-nums">{s.completed}/{s.total} · {s.pct}%</span>
+                        <div className="card-obsidian rounded-[26px] px-5 pt-5 pb-6 overflow-hidden">
+                            <div className="relative flex items-baseline justify-between gap-3">
+                                <h3 className="font-display text-[19px] font-medium text-white">Subjects</h3>
+                                <span className="text-[13px] font-normal text-white/50 tabular-nums">{doneAll}/{totalAll} blocks</span>
+                            </div>
+                            <div className="relative flex flex-col gap-[18px] mt-5">
+                                {subjects.map(s => {
+                                    const c = subjectColor(s.name);
+                                    return (
+                                        <div key={s.name}>
+                                            <div className="flex items-center gap-2.5">
+                                                <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: c.hex }} />
+                                                <span className="flex-1 text-[17px] font-normal text-white truncate">{s.name}</span>
+                                                <span className="text-[13px] font-normal text-white/50 tabular-nums">{s.completed}/{s.total}</span>
+                                                <span className="pixel text-[14px] min-w-[42px] text-right text-white">{s.pct}%</span>
+                                            </div>
+                                            <div className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden mt-2.5">
+                                                <motion.div
+                                                    className="h-full rounded-full"
+                                                    style={{ background: c.hex }}
+                                                    initial={{ width: 0 }}
+                                                    animate={{ width: `${Math.max(s.pct, s.pct > 0 ? 2 : 0)}%` }}
+                                                    transition={{ duration: 0.9, ease: [0.25, 1, 0.5, 1] }}
+                                                />
+                                            </div>
                                         </div>
-                                        <div className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
-                                            <motion.div
-                                                className={`h-full rounded-full ${c.bg}`}
-                                                initial={{ width: 0 }}
-                                                animate={{ width: `${s.pct}%` }}
-                                                transition={{ duration: 0.9, ease: [0.25, 1, 0.5, 1] }}
-                                            />
-                                        </div>
-                                    </div>
-                                );
-                            })}
+                                    );
+                                })}
+                            </div>
                         </div>
                     </section>
                 )}
@@ -407,8 +498,8 @@ export function ProgressView({
                 {/* ── Recent completions (tap to undo) ── */}
                 {history.length > 0 && (
                     <section>
-                        <h3 className="text-[12px] font-medium text-on-surface-variant/55 mb-1">Recent</h3>
-                        <div>
+                        <h3 className="mono-label text-white/50 mb-3 px-1">Recent</h3>
+                        <div className="card-quiet rounded-[24px] px-4 py-1">
                             {history.slice(0, 10).map(item => {
                                 const id = `${item.date}-${item.slot.name}`;
                                 const isLoading = busy === id;
@@ -419,23 +510,24 @@ export function ProgressView({
                                 return (
                                     <button
                                         key={id}
-                                        className={`w-full flex items-center gap-3 py-3 px-1 text-left bg-transparent border-0 border-b border-white/[0.04] last:border-0 group ${frozen ? 'cursor-default' : 'cursor-pointer'}`}
+                                        className={`w-full flex items-center gap-3 py-3 text-left bg-transparent border-0 border-b border-white/[0.05] last:border-0 group ${frozen ? 'cursor-default' : 'cursor-pointer'}`}
                                         onClick={frozen ? undefined : () => toggle(item.date, item.slot.name, item.slot.completed)}
                                         title={frozen ? undefined : 'Tap to undo'}
                                     >
+                                        <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: c.hex }} />
                                         <span className="flex-1 min-w-0">
-                                            <span className={`block text-[11px] font-semibold tracking-[0.08em] uppercase ${c.text} opacity-80`}>{item.slot.subject}</span>
-                                            <span className="block text-[13px] text-on-surface/70 truncate mt-0.5">{summarizeTask(item.slot.task)}</span>
+                                            <span className="block mono-label" style={{ color: c.hex }}>{item.slot.subject}</span>
+                                            <span className="block text-[16px] font-normal text-white/90 truncate mt-1">{summarizeTask(item.slot.task)}</span>
                                         </span>
-                                        <span className="text-[12px] text-on-surface-variant/40 tabular-nums flex-shrink-0">
+                                        <span className="text-[12px] font-normal text-white/45 tabular-nums flex-shrink-0">
                                             {parseLocal(item.date).toLocaleString('default', { month: 'short', day: 'numeric' })}
                                         </span>
                                         {!frozen && (
-                                            <span className="w-5 flex-shrink-0 flex justify-center">
+                                            <span className="w-7 h-7 rounded-full bg-white/[0.07] flex-shrink-0 flex items-center justify-center">
                                                 {isLoading ? (
                                                     <span className="w-3 h-3 rounded-full border border-white/30 border-t-white animate-spin" />
                                                 ) : (
-                                                    <span className="material-symbols-outlined text-[15px] text-on-surface-variant/30 group-hover:text-on-surface-variant/70 transition-colors">rotate_left</span>
+                                                    <span className="material-symbols-outlined text-[15px] text-white/55 group-hover:text-white transition-colors">rotate_left</span>
                                                 )}
                                             </span>
                                         )}
