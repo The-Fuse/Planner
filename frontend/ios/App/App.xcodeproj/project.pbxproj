@@ -21,6 +21,7 @@
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		370C1956C8E9AC47980AB8F7 /* WidgetBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 588D2464842F7E7035A5A6C1 /* WidgetBridgePlugin.swift */; };
 		3E916D8E1FD4C11A31C1EBB3 /* PlannerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24698D7AB88323AFABD26D0E /* PlannerWidget.swift */; };
+		F0D07001D07001D07001D001 /* DotGothic16-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F0D07000D07000D07000D000 /* DotGothic16-Regular.ttf */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -68,6 +69,7 @@
 		1A2B3C4D5E6F708192A3B403 /* PomodoroLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PomodoroLiveActivity.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F708192A3B404 /* PomodoroIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PomodoroIntents.swift; sourceTree = "<group>"; };
 		24698D7AB88323AFABD26D0E /* PlannerWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlannerWidget.swift; sourceTree = "<group>"; };
+		F0D07000D07000D07000D000 /* DotGothic16-Regular.ttf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "DotGothic16-Regular.ttf"; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		35F90EC7F9E7DF6BDF12092A /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
@@ -154,6 +156,7 @@
 			isa = PBXGroup;
 			children = (
 				24698D7AB88323AFABD26D0E /* PlannerWidget.swift */,
+				F0D07000D07000D07000D000 /* DotGothic16-Regular.ttf */,
 				1A2B3C4D5E6F708192A3B403 /* PomodoroLiveActivity.swift */,
 				35F90EC7F9E7DF6BDF12092A /* Info.plist */,
 			);
@@ -261,6 +264,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0D07001D07001D07001D001 /* DotGothic16-Regular.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

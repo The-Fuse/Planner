@@ -32,17 +32,65 @@ extension Color {
     }
 }
 
-let appBackground = Color(hex: 0x060808)
-let primaryAccent = Color(hex: 0xADC6FF)
-let catchUpAccent = Color(hex: 0xFFB4AB)
+let appBackground = Color(hex: 0x08090B)
+let primaryAccent = Color(hex: 0xA9B6F0)
+let catchUpAccent = Color(hex: 0xE9836B)
+/// The "live now" accent — lime, same as the app's timeline now-line
+let nowAccent = Color(hex: 0xD8E04A)
+
+/// The app's pixel numerals — DotGothic16, bundled with the extension.
+func pixelFont(_ size: CGFloat) -> Font {
+    .custom("DotGothic16-Regular", size: size)
+}
+
+/// The app's page surface: near-black with the violet wash bleeding down
+/// from the top edge.
+struct WashBackground: View {
+    var body: some View {
+        ZStack {
+            appBackground
+            RadialGradient(
+                colors: [
+                    Color(hex: 0x5522D8).opacity(0.55),
+                    Color(hex: 0x2A0F86).opacity(0.32),
+                    .clear,
+                ],
+                center: UnitPoint(x: 0.5, y: -0.4),
+                startRadius: 0,
+                endRadius: 240
+            )
+        }
+    }
+}
+
+/// Divider that doubles as a progress bar — the filled span is today's
+/// completion, mirroring the app's list dividers.
+struct ProgressHairline: View {
+    let done: Int
+    let total: Int
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.white.opacity(0.08))
+                if total > 0 && done > 0 {
+                    Rectangle()
+                        .fill(primaryAccent.opacity(0.9))
+                        .frame(width: geo.size.width * CGFloat(done) / CGFloat(total))
+                }
+            }
+        }
+        .frame(height: 1.5)
+        .clipShape(Capsule())
+    }
+}
 
 func subjectColor(_ subject: String) -> Color {
     switch subject {
-    case "Western Philosophy", "Polity": return Color(hex: 0xADC6FF)
-    case "Indian Philosophy", "History": return Color(hex: 0xC2C1FF)
-    case "Ethics", "Economy":            return Color(hex: 0x68D3FF)
-    case "Art & Culture":                return Color(hex: 0xFFB4AB)
-    default:                             return Color(hex: 0xADC6FF)
+    case "Western Philosophy", "Polity": return Color(hex: 0xA9B6F0)
+    case "Indian Philosophy", "History": return Color(hex: 0xB9A3F0)
+    case "Ethics", "Economy":            return Color(hex: 0x7FD9F0)
+    case "Art & Culture":                return Color(hex: 0xE9836B)
+    default:                             return Color(hex: 0xA9B6F0)
     }
 }
 
@@ -67,6 +115,7 @@ struct PlannerEntry: TimelineEntry {
     let doneToday: Int
     let totalToday: Int
     let catchUp: Int
+    let upcoming: Int
     let week: [DayMark]       // 7 entries, Monday first
     let todayIndex: Int
     var isError: Bool = false // fetch failed and no cache — not a rest day
@@ -77,13 +126,13 @@ struct PlannerEntry: TimelineEntry {
             TaskRow(id: "1", subject: "Western Philosophy", title: "Immanuel Kant", pages: "330–347", completed: true),
             TaskRow(id: "2", subject: "Ethics", title: "Moral Thinkers & Philosophers", pages: "108–117", completed: false),
         ],
-        doneToday: 1, totalToday: 2, catchUp: 3,
+        doneToday: 1, totalToday: 2, catchUp: 3, upcoming: 48,
         week: [.full, .partial, .none, .missed, .none, .future, .future], todayIndex: 2
     )
 
     static let unavailable = PlannerEntry(
         date: .now, dayLabel: "TODAY", tasks: [],
-        doneToday: 0, totalToday: 0, catchUp: 0,
+        doneToday: 0, totalToday: 0, catchUp: 0, upcoming: 0,
         week: Array(repeating: .none, count: 7), todayIndex: 0,
         isError: true
     )
@@ -148,6 +197,10 @@ extension PlannerEntry {
         for d in days where d.date < todayStr && d.archived != true {
             catchUp += d.slots.filter { !$0.completed && $0.task != "Revision" }.count
         }
+        var upcoming = 0
+        for d in days where d.date > todayStr {
+            upcoming += d.slots.filter { !$0.completed }.count
+        }
 
         var cal = Calendar(identifier: .gregorian)
         cal.firstWeekday = 2
@@ -176,6 +229,7 @@ extension PlannerEntry {
             doneToday: done,
             totalToday: slots.count,
             catchUp: catchUp,
+            upcoming: upcoming,
             week: week,
             todayIndex: weekday
         )
@@ -207,8 +261,11 @@ struct Provider: TimelineProvider {
     /// The app's handover is trusted outright for this long; older snapshots
     /// still render, but only after a refetch attempt, so a plan changed
     /// server-side (a replan, a mark from another device) reaches the widget
-    /// without waiting for the next app open.
-    private static let handoverTTL: TimeInterval = 3600
+    /// without waiting for the next app open. 20 min: short enough that a
+    /// server-side change lands within one tick or two, long enough that an
+    /// actively-used app (which refreshes the handover on every open/mark)
+    /// almost never triggers a widget-initiated network fetch.
+    private static let handoverTTL: TimeInterval = 1200
 
     private func fetch(completion: @escaping (PlannerEntry, Bool) -> Void) {
         // Primary source: the plan the app itself fetched, handed over through
@@ -260,15 +317,16 @@ struct HeaderRow: View {
     let entry: PlannerEntry
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
+            // Mono eyebrow, like the app's section labels
             Text(entry.dayLabel)
-                .font(.system(size: 9, weight: .semibold))
-                .tracking(1.1)
-                .foregroundStyle(.white.opacity(0.45))
+                .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                .tracking(1.5)
+                .foregroundStyle(.white.opacity(0.5))
             Spacer()
             if entry.totalToday > 0 {
                 Text("\(entry.doneToday)/\(entry.totalToday)")
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(entry.doneToday == entry.totalToday ? primaryAccent : .white.opacity(0.75))
+                    .font(pixelFont(13))
+                    .foregroundStyle(entry.doneToday == entry.totalToday ? primaryAccent : .white.opacity(0.9))
             }
         }
     }
@@ -291,10 +349,10 @@ struct TaskLine: View {
             Spacer(minLength: 4)
             if showPages, let pages = task.pages {
                 Text(pages)
-                    .font(.system(size: 8.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.white.opacity(task.completed ? 0.25 : 0.5))
-                    .padding(.horizontal, 5).padding(.vertical, 1.5)
-                    .background(Capsule().fill(.white.opacity(task.completed ? 0.04 : 0.07)))
+                    .font(pixelFont(9))
+                    .foregroundStyle(.white.opacity(task.completed ? 0.3 : 0.7))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(.white.opacity(task.completed ? 0.04 : 0.08)))
             }
         }
     }
@@ -323,16 +381,17 @@ struct WeekStrip: View {
                 VStack(spacing: 2.5) {
                     if withLetters {
                         Text(weekLetters[i])
-                            .font(.system(size: 7, weight: .medium))
-                            .foregroundStyle(i == todayIndex ? primaryAccent : .white.opacity(0.3))
+                            .font(.system(size: 7, weight: .medium, design: .monospaced))
+                            .foregroundStyle(i == todayIndex ? nowAccent : .white.opacity(0.3))
                     }
                     Circle()
                         .fill(dotColor(week[i]))
                         .frame(width: 5.5, height: 5.5)
                         .overlay {
                             if i == todayIndex {
+                                // Lime = "now", same accent as the app's timeline marker
                                 Circle()
-                                    .strokeBorder(primaryAccent.opacity(0.7), lineWidth: 1)
+                                    .strokeBorder(nowAccent.opacity(0.8), lineWidth: 1)
                                     .frame(width: 9.5, height: 9.5)
                             }
                         }
@@ -343,19 +402,27 @@ struct WeekStrip: View {
     }
 }
 
-struct CatchUpTag: View {
-    let count: Int
+/// Big pixel numeral over a mono micro-label — the app's stat language
+/// ("80 / Catch up · Jul 20" on the azure card).
+struct StatBlock: View {
+    let value: Int
+    let label: String
+    var accent: Color = .white
+    var alignment: HorizontalAlignment = .leading
+
     var body: some View {
-        if count > 0 {
-            Text("\(count) catch up")
-                .font(.system(size: 8.5, weight: .semibold))
-                .foregroundStyle(catchUpAccent.opacity(0.9))
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().fill(catchUpAccent.opacity(0.12)))
-        } else {
-            Text("all caught up")
-                .font(.system(size: 8.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.35))
+        VStack(alignment: alignment, spacing: 2.5) {
+            Text("\(value)")
+                .font(pixelFont(21))
+                .foregroundStyle(accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(.system(size: 7, weight: .medium, design: .monospaced))
+                .tracking(1)
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(.white.opacity(0.5))
         }
     }
 }
@@ -374,6 +441,10 @@ struct SmallView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HeaderRow(entry: entry)
+            if entry.totalToday > 0 {
+                ProgressHairline(done: entry.doneToday, total: entry.totalToday)
+                    .padding(.top, 5)
+            }
             Spacer(minLength: 5)
             if entry.tasks.isEmpty {
                 Text(entry.isError ? "Loading plan…" : "Rest day")
@@ -382,21 +453,18 @@ struct SmallView: View {
                 Spacer(minLength: 5)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(entry.tasks.prefix(3)) { t in
+                    ForEach(entry.tasks.prefix(2)) { t in
                         TaskLine(task: t, showPages: false)
                     }
                 }
                 Spacer(minLength: 6)
             }
-            Hairline().padding(.bottom, 6)
-            HStack {
-                WeekStrip(week: entry.week, todayIndex: entry.todayIndex, withLetters: false)
-                Spacer(minLength: 4)
-                if entry.catchUp > 0 {
-                    Text("\(entry.catchUp)")
-                        .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(catchUpAccent.opacity(0.9))
-                }
+            Hairline().padding(.bottom, 7)
+            // The backlog at a glance — pixel numerals, like the azure card
+            HStack(alignment: .top, spacing: 0) {
+                StatBlock(value: entry.catchUp, label: "CATCH UP", accent: entry.catchUp > 0 ? catchUpAccent : .white.opacity(0.55))
+                Spacer(minLength: 8)
+                StatBlock(value: entry.upcoming, label: "UPCOMING", alignment: .trailing)
             }
         }
     }
@@ -408,6 +476,10 @@ struct MediumView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HeaderRow(entry: entry)
+            if entry.totalToday > 0 {
+                ProgressHairline(done: entry.doneToday, total: entry.totalToday)
+                    .padding(.top, 5)
+            }
             Spacer(minLength: 6)
             if entry.tasks.isEmpty {
                 Text(entry.isError ? "Loading plan — retrying shortly…" : "Rest day — nothing scheduled")
@@ -428,11 +500,15 @@ struct MediumView: View {
                 }
                 Spacer(minLength: 7)
             }
-            Hairline().padding(.bottom, 6)
-            HStack(alignment: .center) {
+            Hairline().padding(.bottom, 7)
+            HStack(alignment: .center, spacing: 14) {
+                StatBlock(value: entry.catchUp, label: "CATCH UP", accent: entry.catchUp > 0 ? catchUpAccent : .white.opacity(0.55))
+                StatBlock(value: entry.upcoming, label: "UPCOMING")
+                Spacer(minLength: 6)
+                // Never compress the strip — squeezing it clips the trailing days
                 WeekStrip(week: entry.week, todayIndex: entry.todayIndex)
-                Spacer()
-                CatchUpTag(count: entry.catchUp)
+                    .fixedSize()
+                    .layoutPriority(1)
             }
         }
     }
@@ -449,7 +525,7 @@ struct PlannerWidgetView: View {
             default: SmallView(entry: entry)
             }
         }
-        .containerBackground(for: .widget) { appBackground }
+        .containerBackground(for: .widget) { WashBackground() }
     }
 }
 
