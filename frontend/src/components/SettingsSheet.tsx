@@ -117,8 +117,6 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
                         {' · '}Morning {hourLabel(WINDOWS.morning.start)}–{hourLabel(WINDOWS.morning.end)}
                         {' · '}Recall {hourLabel(WINDOWS.recall.start)}–{hourLabel(WINDOWS.recall.end)}
                         {' · '}Evening {hourLabel(WINDOWS.evening.start)}–{hourLabel(WINDOWS.evening.end)}
-                        <br />Sent by the app itself — no server, works offline.
-                        Tap a block on the day map to move it for today.
                     </p>
                 </div>
 
