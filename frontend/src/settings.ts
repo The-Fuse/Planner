@@ -9,10 +9,15 @@ export interface Settings {
     ambient: boolean;
     /** Show a "recall the main points" moment after finishing a long session */
     recall: boolean;
+    /** Notify 10 minutes before each scheduled block (and the recall window) */
+    blockReminders: boolean;
 }
 
 const KEY = 'planner-settings-v1';
-const DEFAULTS: Settings = { focusMin: 25, breakMin: 5, longBreakMin: 15, chimes: true, ambient: false, recall: true };
+const DEFAULTS: Settings = {
+    focusMin: 25, breakMin: 5, longBreakMin: 15,
+    chimes: true, ambient: false, recall: true, blockReminders: true,
+};
 
 let current: Settings = load();
 const listeners = new Set<(s: Settings) => void>();

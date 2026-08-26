@@ -11,8 +11,17 @@ import {
     dueReviews, applyRating, previewInterval,
     Rating, Confidence, ReviewState, DueReview,
 } from '../revision';
-import { ensurePermission, schedulePhaseEnd, cancelPhaseEnd } from '../notify';
-import { plannerNow } from '../day';
+import {
+    ensurePermission, schedulePhaseEnd, cancelPhaseEnd,
+    scheduleBlockReminders, cancelBlockReminders,
+} from '../notify';
+import { plannerNow, localToday } from '../day';
+import {
+    DAY_START, DAY_END, WINDOWS, LEAD_MIN, SNAP_MIN, EARLIEST_START, LATEST_START,
+    NEWS_KEY, RECALL_KEY, Window, BlockTimes, blockKey,
+    movedWindow, windowForSlot, hourLabel, atHour,
+    pruneBlockTimes, upcomingReminders,
+} from '../schedule';
 import {
     PomodoroState, PomodoroAction, startPomodoroActivity, updatePomodoroActivity,
     endPomodoroActivity, onPomodoroAction,
@@ -153,6 +162,15 @@ function loadConfidence(): Record<string, Confidence> {
 const HABITS_KEY = 'planner-habits-v1';
 function loadHabits(): Record<string, boolean> {
     try { return JSON.parse(localStorage.getItem(HABITS_KEY) || '{}'); } catch { return {}; }
+}
+
+/** Blocks moved off their default window, keyed "YYYY-MM-DD_SlotName" */
+const BLOCK_TIMES_KEY = 'planner-block-times-v1';
+function loadBlockTimes(): BlockTimes {
+    try {
+        const raw = JSON.parse(localStorage.getItem(BLOCK_TIMES_KEY) || '{}');
+        return pruneBlockTimes(raw && typeof raw === 'object' ? raw : {}, localToday());
+    } catch { return {}; }
 }
 
 /** ISO-8601 week id, e.g. "2026-W30" — Monday-first, week 1 holds the year's first Thursday */
@@ -490,101 +508,307 @@ function codeOf(subject: string): string {
 /** The "now" accent — lime, used only for the live time marker */
 const NOW_HEX = '#d8e04a';
 
-/** Schematic map of the day, 6am → 10pm: reading blocks as solid subject-colored
-    pills, newspaper as a hatched pill, recall as a quiet one, and a dashed lime
-    line at the current minute. Slot names anchor the windows; block minutes set
-    the widths — a sketch of the day's shape, not a strict calendar. */
+/** Accents for the two daily blocks that have no subject of their own */
+const NEWS_HEX = '#a9b6f0';
+const RECALL_HEX = '#7fd9f0';
+
+/** Which block the day map was tapped on — what the time sheet will move */
+type PickTarget =
+    | { kind: 'slot'; slot: Slot; idx: number }
+    | { kind: 'news' }
+    | { kind: 'recall' };
+
+/** Hour marks along the map. Phones only get every fourth hour — the full set
+    runs adjacent labels into each other at 375pt. */
+const TICKS = [6, 8, 10, 12, 14, 16, 18, 20, 24];
+const NARROW_TICKS = new Set([6, 10, 14, 18, 24]);
+
+/** Map of the day, 6am → midnight: the newspaper as a hatched pill, reading blocks
+    as solid subject-colored pills at their real windows (news 7–8, morning
+    8–10, evening 9–11 by default), the afternoon recall window as a quiet one,
+    and a dashed lime line at the current minute. Windows come from schedule.ts,
+    the same source the 10-minute reminders fire against, so moving a block here
+    moves its reminder with it. Tapping a block that still has work left opens
+    the time strip below the map; finished ones are settled and don't take a
+    tap. */
 function DayTimeline({
-    slots, dateStr, todayStr, newsDone, recallCount,
+    slots, dateStr, todayStr, newsDone, recallCount, blockTimes, picked, onPick, onSetStart,
 }: {
     slots: Slot[]; dateStr: string; todayStr: string;
     newsDone: boolean; recallCount: number;
+    blockTimes: BlockTimes;
+    /** The block being moved, if any */
+    picked: PickTarget | null;
+    /** Tap on a still-open block; null closes the strip */
+    onPick: (target: PickTarget | null) => void;
+    /** Chosen start for the picked block; null restores its default */
+    onSetStart: (blockName: string, start: number | null) => void;
 }) {
-    const START = 6, SPAN = 16, END = START + SPAN; // 6am → 10pm
-    // Weekdays study around office hours: morning starts at 8, evening at 9pm.
-    // Weekends keep the earlier, roomier windows.
-    const [ty, tm, td] = dateStr.split('-').map(Number);
-    const dow = new Date(ty, tm - 1, td).getDay();
-    const isWeekday = dow >= 1 && dow <= 5;
-    const anchorOf = (name: string, idx: number) => {
-        const n = name.toLowerCase();
-        if (n.includes('morning'))   return isWeekday ? 8 : 7.5;
-        if (n.includes('afternoon') || n.includes('noon')) return 12.5;
-        if (n.includes('evening'))   return isWeekday ? 21 : 18;
-        if (n.includes('night'))     return isWeekday ? 21 : 20;
-        return 8 + idx * 3.5;
-    };
+    const START = DAY_START, END = DAY_END, SPAN = END - START;
 
     interface Seg {
         key: string; label: string; start: number; hours: number;
+        /** Its override key — also how the open strip identifies its block */
+        name: string;
         hex?: string; hatched?: boolean; dim: boolean;
+        /** Marked done — pill wears a check instead of its subject code */
+        done?: boolean;
+        /** Sitting somewhere other than its default window */
+        moved?: boolean;
+        /** What tapping it reschedules; absent = nothing left to move */
+        pick?: PickTarget;
     }
-    const segs: Seg[] = slots.map((s, i) => {
-        const start = anchorOf(s.name, i);
-        // Clamp late blocks to the 10pm edge so a 9pm evening block doesn't
-        // run off the map
-        const hours = Math.min(Math.max((s.minutes || 60) / 60, 0.75), END - start);
+    const seg = (
+        key: string, label: string, base: Window, name: string,
+        extra: Partial<Seg>,
+    ): Seg => {
+        const w = movedWindow(dateStr, name, base, blockTimes);
         return {
-            key: `slot-${s.name}`,
-            label: codeOf(s.subject),
-            start,
-            hours,
+            key, label, name, start: w.start, hours: w.end - w.start,
+            dim: false, moved: w.start !== base.start, ...extra,
+        };
+    };
+
+    const segs: Seg[] = slots.map((s, i) => seg(
+        `slot-${s.name}`, codeOf(s.subject), windowForSlot(s.name, i), s.name,
+        {
             hex: subjectColor(s.subject).hex,
             dim: s.completed,
-        };
-    });
-    segs.push({ key: 'news', label: 'News', start: 10.75, hours: 0.75, hatched: true, dim: newsDone });
-    if (recallCount > 0) segs.push({ key: 'recall', label: `R·${recallCount}`, start: 17, hours: 0.75, dim: false });
+            done: s.completed,
+            // A finished block is settled — nothing left to schedule
+            pick: s.completed ? undefined : { kind: 'slot', slot: s, idx: i },
+        },
+    ));
+    segs.push(seg('news', 'News', WINDOWS.news, NEWS_KEY, {
+        hatched: true, dim: newsDone, done: newsDone,
+        pick: newsDone ? undefined : { kind: 'news' },
+    }));
+    // The recall window holds its place even on days with nothing due — the
+    // shape of the day shouldn't shift around, and it's still movable
+    segs.push(seg('recall', recallCount > 0 ? `R${recallCount}` : 'R', WINDOWS.recall, RECALL_KEY, {
+        dim: recallCount === 0,
+        pick: { kind: 'recall' },
+    }));
+    // Left to right, so a moved block lands where the eye expects it
+    segs.sort((a, b) => a.start - b.start);
 
     const pct = (h: number) => `${Math.min(Math.max(((h - START) / SPAN) * 100, 0), 100)}%`;
 
-    // The live marker only makes sense on today's own map, during waking hours
-    const now = plannerNow();
-    const nowH = now.getHours() + now.getMinutes() / 60;
-    const showNow = dateStr === todayStr && nowH >= START && nowH <= START + SPAN;
+    // The marker has to move on its own — without a heartbeat it froze at
+    // whatever minute the view last rendered. Intervals stall while the app is
+    // backgrounded, so coming back to the foreground forces a beat too.
+    const isToday = dateStr === todayStr;
+    const [, setBeat] = useState(0);
+    useEffect(() => {
+        if (!isToday) return;
+        const id = window.setInterval(() => setBeat(b => b + 1), 30_000);
+        const onShow = () => { if (document.visibilityState === 'visible') setBeat(b => b + 1); };
+        document.addEventListener('visibilitychange', onShow);
+        return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onShow); };
+    }, [isToday]);
+
+    // Wall clock, NOT plannerNow() — the 06:00 rollover shifts the date, and
+    // reading hours off it put the marker six hours behind the real time.
+    const wall = new Date();
+    const nowH = wall.getHours() + wall.getMinutes() / 60;
+    const showNow = isToday && nowH >= START && nowH <= END;
+
+    const pickedSpec = picked ? blockSpec(picked, dateStr, recallCount, blockTimes) : null;
+
+    // ── Dragging the selected block ──
+    // Only the selected block drags, so a stray swipe over the map can't move
+    // anything. An hour is ~17px on a phone, far too fine for a fingertip to
+    // land a half-hour on purpose — so the drag is the coarse gesture and the
+    // chip row below stays the precise one. Snapped live to SNAP_MIN, which is
+    // also what keeps the label and the chips in step with the pill.
+    const trackRef = useRef<HTMLDivElement | null>(null);
+    const drag = useRef<{ id: number; x0: number; from: number; moved: boolean } | null>(null);
+    const [dragging, setDragging] = useState(false);
+    const step = SNAP_MIN / 60;
+    // Nothing can be scheduled into the past — the next whole step is the floor.
+    // The 30s heartbeat above keeps this current as the day goes on.
+    const minStart = isToday
+        ? Math.min(Math.max(Math.ceil(nowH / step) * step, EARLIEST_START), LATEST_START)
+        : EARLIEST_START;
+
+    const dragStart = (e: React.PointerEvent, from: number) => {
+        // Capture keeps the moves coming once the finger leaves the pill — which
+        // it does immediately, the pill being ~30px wide
+        try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* no capture, tap still works */ }
+        drag.current = { id: e.pointerId, x0: e.clientX, from, moved: false };
+    };
+    const dragMove = (e: React.PointerEvent) => {
+        const d = drag.current;
+        const width = trackRef.current?.clientWidth ?? 0;
+        if (!d || d.id !== e.pointerId || !width || !pickedSpec) return;
+        const hours = (e.clientX - d.x0) * (SPAN / width);
+        const next = Math.min(Math.max(Math.round((d.from + hours) / step) * step, minStart), LATEST_START);
+        // A sub-step wobble isn't a drag — let it stay a tap
+        if (Math.abs(e.clientX - d.x0) > 3 && !d.moved) { d.moved = true; setDragging(true); }
+        if (Math.abs(next - pickedSpec.current.start) > 1e-6) onSetStart(pickedSpec.key, next);
+    };
+    // A drag ends with a click event too — this swallows exactly that one, so
+    // letting go doesn't also put the strip away. Cleared on every fresh press:
+    // a release that produces no click (finger lifted off the pill) would
+    // otherwise leave the flag set and eat the next tap on any block.
+    const swallowClick = useRef(false);
+    const dragEnd = (e: React.PointerEvent) => {
+        if (drag.current?.id !== e.pointerId) return;
+        swallowClick.current = drag.current.moved;
+        drag.current = null;
+        setDragging(false);
+    };
 
     return (
         <div className="card-quiet rounded-[24px] px-5 pt-4 pb-5">
-            <div className="flex justify-between text-[11px] font-normal text-white/45 tabular-nums">
-                <span className="text-white/70">6am</span>
-                <span>10am</span><span>2pm</span><span>6pm</span>
-                <span className="text-white/70">10pm</span>
+            <div className="relative h-[14px] text-[11px] font-normal text-white/45 tabular-nums">
+                {TICKS.map(h => {
+                    // Align by position, not index, so the edge labels stay
+                    // inside the card whichever ticks a breakpoint shows
+                    const at = (h - START) / SPAN;
+                    const edge = at <= 0.02 || at >= 0.98;
+                    return (
+                        <span
+                            key={h}
+                            className={`absolute top-0 ${NARROW_TICKS.has(h) ? '' : 'hidden lg:block'} ${edge ? 'text-white/70' : ''}`}
+                            style={{
+                                left: pct(h),
+                                transform: at <= 0.02 ? 'none' : at >= 0.98 ? 'translateX(-100%)' : 'translateX(-50%)',
+                            }}
+                        >
+                            {hourLabel(h)}
+                        </span>
+                    );
+                })}
             </div>
-            <div className="relative h-[22px] lg:h-9 mt-3">
-                {/* faint hour ruler */}
+            <div ref={trackRef} className="relative h-[26px] lg:h-9 mt-2.5">
+                {/* faint hour ruler + a tick under every label */}
                 <div className="absolute left-0 right-0 top-1/2 h-px bg-white/[0.06]" />
-                {segs.map(seg => (
+                {TICKS.map(h => (
                     <div
-                        key={seg.key}
-                        title={seg.label}
-                        className="absolute top-0 bottom-0 rounded-[7px] lg:rounded-[9px] flex items-center overflow-hidden"
-                        style={{
-                            left: pct(seg.start),
-                            width: `max(${(seg.hours / SPAN) * 100}%, 18px)`,
-                            background: seg.hatched
-                                ? 'repeating-linear-gradient(115deg, rgba(255,255,255,0.14) 0 7px, rgba(255,255,255,0.04) 7px 14px)'
-                                : seg.hex ?? 'rgba(255,255,255,0.08)',
-                            opacity: seg.dim ? 0.35 : 1,
-                        }}
-                    >
-                        {/* Labels only on pills wide enough to hold them */}
-                        {seg.hours >= 1 && (
-                            <span
-                                className="hidden lg:block w-full text-center text-[11px] font-medium truncate px-1"
-                                style={{ color: seg.hex ? '#111426' : 'rgba(255,255,255,0.8)' }}
-                            >
-                                {seg.label}
-                            </span>
-                        )}
-                    </div>
+                        key={`tick-${h}`}
+                        className="absolute inset-y-0 w-px bg-white/[0.05]"
+                        style={{ left: pct(h) }}
+                    />
                 ))}
+                {segs.map(s => {
+                    const ink = s.hex ? '#111426' : 'rgba(255,255,255,0.8)';
+                    const span = `${hourLabel(s.start)}–${hourLabel(s.start + s.hours)}`;
+                    // −2px keeps a hairline gutter between blocks that touch
+                    // (paper ends where morning starts); the 24px floor holds a
+                    // two-character label, since an hour is only ~17px on a
+                    // phone. A block near midnight has little or no width left
+                    // inside the map, so the left edge is pulled back by the
+                    // pill's own width — otherwise it hangs off the card.
+                    const w = `max(calc(${(Math.min(s.hours, END - s.start) / SPAN) * 100}% - 2px), 24px)`;
+                    const inHand = pickedSpec?.key === s.name;
+                    return (
+                        <button
+                            key={s.key}
+                            type="button"
+                            disabled={!s.pick}
+                            aria-label={s.pick
+                                ? `Reschedule ${s.label}, now ${span}`
+                                : `${s.label} ${span}${s.done ? ', done' : ''}`}
+                            title={inHand
+                                ? `${s.label} · ${span} · drag to move`
+                                : `${s.label} · ${span}${s.done ? ' · done' : ''}${s.moved ? ' · moved' : ''}`}
+                            // Tapping the open block again puts the strip away —
+                            // unless the "tap" was the end of a drag
+                            onClick={() => {
+                                if (swallowClick.current) { swallowClick.current = false; return; }
+                                if (s.pick) onPick(inHand ? null : s.pick);
+                            }}
+                            onPointerDown={e => {
+                                swallowClick.current = false;
+                                if (inHand) dragStart(e, s.start);
+                            }}
+                            onPointerMove={inHand ? dragMove : undefined}
+                            onPointerUp={inHand ? dragEnd : undefined}
+                            onPointerCancel={inHand ? dragEnd : undefined}
+                            // Backstop: if the pointerup never lands (capture
+                            // torn down, element replaced mid-gesture) this
+                            // still fires, so the rail can't stay inert forever
+                            onLostPointerCapture={inHand ? dragEnd : undefined}
+                            className={`absolute top-0 bottom-0 p-0 border-0 rounded-[7px] lg:rounded-[9px] flex items-center justify-center overflow-hidden ${
+                                inHand ? 'cursor-grab active:cursor-grabbing'
+                                    : s.pick ? 'cursor-pointer active:scale-95 transition-[transform,opacity]' : 'cursor-default'
+                            }`}
+                            style={{
+                                left: `min(${pct(s.start)}, calc(100% - ${w}))`,
+                                width: w,
+                                // The browser must not claim the horizontal
+                                // gesture for scrolling while a block is in hand
+                                touchAction: inHand ? 'none' : undefined,
+                                background: s.hatched
+                                    ? 'repeating-linear-gradient(115deg, rgba(255,255,255,0.14) 0 7px, rgba(255,255,255,0.04) 7px 14px)'
+                                    : s.hex ?? 'rgba(255,255,255,0.08)',
+                                // While one block is being moved the others step
+                                // back, so it's obvious which one you're placing
+                                opacity: s.dim ? 0.4 : pickedSpec && !inHand ? 0.45 : 1,
+                                // The block being placed rides above the rest,
+                                // so it stays readable when it lands on one
+                                zIndex: inHand ? 20 : undefined,
+                                boxShadow: inHand
+                                    // The block in hand
+                                    ? `0 0 0 2px ${NOW_HEX}, 0 6px 18px -6px ${NOW_HEX}66`
+                                    // A moved block wears a rim so it reads as
+                                    // deliberately placed, not mis-drawn
+                                    : s.moved ? `inset 0 0 0 1.5px ${NOW_HEX}` : undefined,
+                            }}
+                        >
+                            {s.done ? (
+                                <span className="material-symbols-outlined text-[13px] lg:text-[15px] leading-none" style={{ color: ink }}>
+                                    check
+                                </span>
+                            ) : s.hours >= 1 && (
+                                <span
+                                    className="w-full text-center text-[10px] lg:text-[11px] font-medium truncate px-1"
+                                    style={{ color: ink }}
+                                >
+                                    {s.label}
+                                </span>
+                            )}
+                        </button>
+                    );
+                })}
                 {showNow && (
-                    <div className="absolute -top-1.5 -bottom-1.5 w-0" style={{ left: pct(nowH) }}>
-                        <div className="absolute inset-y-0 border-l-[1.5px] border-dashed" style={{ borderColor: `${NOW_HEX}cc` }} />
-                        <div className="absolute -top-1 -translate-x-1/2 w-1.5 h-1.5 rounded-full" style={{ background: NOW_HEX }} />
+                    /* A real 2px element with a gradient dash pattern, not a
+                       dashed border on a zero-width box — WebKit dropped that
+                       one on iOS, leaving the dot floating with no line. */
+                    <div className="absolute -top-2 -bottom-2 z-10 pointer-events-none" style={{ left: pct(nowH) }}>
+                        <div
+                            className="absolute inset-y-0 w-[2px] -translate-x-1/2 rounded-full"
+                            style={{ background: `repeating-linear-gradient(to bottom, ${NOW_HEX} 0 3px, rgba(0,0,0,0) 3px 6px)` }}
+                        />
+                        <div
+                            className="absolute -top-[3px] w-[7px] h-[7px] -translate-x-1/2 rounded-full"
+                            style={{ background: NOW_HEX, boxShadow: `0 0 8px ${NOW_HEX}80` }}
+                        />
                     </div>
                 )}
             </div>
+
+            {/* The mover lives inside the same card, so the pills above shift
+                under your thumb as you tap a new time */}
+            <AnimatePresence initial={false}>
+                {pickedSpec && (
+                    <TimeStrip
+                        spec={pickedSpec}
+                        dateStr={dateStr}
+                        isToday={isToday}
+                        minStart={minStart}
+                        dragging={dragging}
+                        clash={segs.find(o =>
+                            o.name !== pickedSpec.key
+                            && o.start < pickedSpec.current.end - 1e-6
+                            && o.start + o.hours > pickedSpec.current.start + 1e-6,
+                        )?.label}
+                        onSetStart={start => onSetStart(pickedSpec.key, start)}
+                        onClose={() => onPick(null)}
+                    />
+                )}
+            </AnimatePresence>
         </div>
     );
 }
@@ -1246,6 +1470,22 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
                     <ToggleRow label="Recall after finishing" on={settings.recall} onChange={v => setSettings({ recall: v })} />
                 </div>
 
+                <div className="glass-card rounded-[24px] px-5 py-5 space-y-2">
+                    <p className="mono-label text-white/50">Block reminders</p>
+                    <ToggleRow
+                        label={`Notify ${LEAD_MIN} min before`}
+                        on={settings.blockReminders}
+                        onChange={v => setSettings({ blockReminders: v })}
+                    />
+                    <p className="text-on-surface-variant/40 text-[11px] leading-relaxed">
+                        Paper {hourLabel(WINDOWS.news.start)}–{hourLabel(WINDOWS.news.end)}
+                        {' · '}Morning {hourLabel(WINDOWS.morning.start)}–{hourLabel(WINDOWS.morning.end)}
+                        {' · '}Recall {hourLabel(WINDOWS.recall.start)}–{hourLabel(WINDOWS.recall.end)}
+                        {' · '}Evening {hourLabel(WINDOWS.evening.start)}–{hourLabel(WINDOWS.evening.end)}
+                        <br />Tap a block on the day map to move it for today.
+                    </p>
+                </div>
+
                 <div className="glass-card rounded-[24px] px-5 py-5">
                     <p className="mono-label text-white/50 mb-3">Daily reminder topic</p>
                     <input
@@ -1339,6 +1579,182 @@ function PagePicker({
                 >
                     Cancel
                 </button>
+            </div>
+        </motion.div>
+    );
+}
+
+/** Where a picked block lives and how to describe it — the one place that maps
+    a PickTarget onto its override key, default window and labels. */
+function blockSpec(target: PickTarget, dateStr: string, recallCount: number, times: BlockTimes) {
+    const of = (key: string, base: Window, label: string, note: string, hex: string) => ({
+        key, base, label, note, hex, current: movedWindow(dateStr, key, base, times),
+    });
+    if (target.kind === 'news') return of(NEWS_KEY, WINDOWS.news, 'Newspaper', '45 min read', NEWS_HEX);
+    if (target.kind === 'recall') return of(
+        RECALL_KEY, WINDOWS.recall, 'Recall',
+        recallCount ? `${recallCount} chapter${recallCount === 1 ? '' : 's'} due` : 'nothing due',
+        RECALL_HEX,
+    );
+    return of(
+        target.slot.name,
+        windowForSlot(target.slot.name, target.idx),
+        target.slot.name,
+        target.slot.subject,
+        subjectColor(target.slot.subject).hex,
+    );
+}
+
+/** Move a block to another time — an inline strip under the day map, not a
+    sheet. Every half hour of the day is one tap away and applies immediately,
+    so the pill above moves as you tap and you judge the new time against the
+    rest of the day instead of a full-screen form. The block keeps its length. */
+function TimeStrip({
+    spec, dateStr, isToday, minStart, dragging, clash, onSetStart, onClose,
+}: {
+    spec: ReturnType<typeof blockSpec>;
+    dateStr: string;
+    /** Only today has a "reminder already passed" notion */
+    isToday: boolean;
+    /** Earliest time still ahead — hours before it can't be scheduled */
+    minStart: number;
+    /** A block is being dragged right now — the rail goes inert */
+    dragging: boolean;
+    /** Label of a block this one now sits on top of, if any */
+    clash?: string;
+    onSetStart: (start: number | null) => void;
+    onClose: () => void;
+}) {
+    const { hex, label, note, base, current } = spec;
+    const hours = current.end - current.start;
+    const moved = Math.abs(current.start - base.start) > 1e-6;
+    const step = SNAP_MIN / 60;
+    const slots: number[] = [];
+    for (let h = EARLIEST_START; h <= LATEST_START + 1e-6; h += step) slots.push(Math.round(h * 60) / 60);
+
+    // Open centred on the block's current time, so the nearby hours are under
+    // your thumb. The rail stays put while a drag is in progress — chasing the
+    // pill made the whole row slide around under the finger — and settles once,
+    // after the drag, only if the picked time ended up out of view.
+    const railRef = useRef<HTMLDivElement | null>(null);
+    const shownKey = useRef<string | null>(null);
+    useEffect(() => {
+        if (dragging) return;
+        const rail = railRef.current;
+        const chip = rail?.querySelector('[data-picked="1"]') as HTMLElement | null;
+        if (!rail || !chip) return;
+        // A different block just took the strip — jump, don't glide
+        const fresh = shownKey.current !== spec.key;
+        shownKey.current = spec.key;
+        const off = chip.offsetLeft - rail.scrollLeft;
+        if (!fresh && off >= 0 && off + chip.offsetWidth <= rail.clientWidth) return;
+        rail.scrollTo({
+            left: chip.offsetLeft - rail.clientWidth / 2 + chip.offsetWidth / 2,
+            behavior: fresh ? 'auto' : 'smooth',
+        });
+    }, [spec.key, current.start, dragging]);
+
+    const fires = atHour(dateStr, current.start).getTime() - LEAD_MIN * 60_000;
+    const nowH = (() => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; })();
+
+    return (
+        <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
+            className="overflow-hidden"
+        >
+            <div className="mt-4 pt-4 border-t border-white/[0.07]">
+                <div className="flex items-center gap-2.5">
+                    <span className="w-[7px] h-[7px] rounded-full flex-shrink-0" style={{ background: hex }} />
+                    <span className="text-[13px] text-white/85 truncate">{label}</span>
+                    {/* The live readout while a block is in hand — so it, not
+                        the chip row, is what the eye follows during a drag */}
+                    <span
+                        className="text-[12px] tabular-nums flex-shrink-0 transition-[font-weight,color]"
+                        style={{ color: dragging ? hex : `${hex}dd`, fontWeight: dragging ? 600 : 400 }}
+                    >
+                        {hourLabel(current.start)}–{hourLabel(current.end)}
+                    </span>
+                    <span className="material-symbols-outlined text-[15px] text-white/25 flex-shrink-0" title="Drag the block, or tap a time">
+                        drag_indicator
+                    </span>
+                    <span className="flex-1" />
+                    {moved && (
+                        <button
+                            className="bg-transparent border-0 p-0 cursor-pointer text-[12px] text-white/45 hover:text-white/75 flex-shrink-0"
+                            onClick={() => onSetStart(null)}
+                        >
+                            Reset
+                        </button>
+                    )}
+                    <button
+                        aria-label="Done moving"
+                        className="w-6 h-6 rounded-full bg-white/[0.07] flex items-center justify-center border-0 cursor-pointer text-white/55 flex-shrink-0"
+                        onClick={onClose}
+                    >
+                        <span className="material-symbols-outlined text-[15px]">close</span>
+                    </button>
+                </div>
+
+                {/* While a block is in hand the chips are not the control — the
+                    pill and the time above it are. Left live, the filled chip
+                    skated from one to the next across the row on every drag,
+                    which read as the whole row twitching. So it goes inert:
+                    nothing highlighted, dimmed, not tappable, and it doesn't
+                    scroll. It comes back with the new time on release. */}
+                <div
+                    ref={railRef}
+                    className={`flex gap-1.5 overflow-x-auto no-scrollbar mt-3 -mx-1 px-1 py-0.5 transition-opacity duration-150 ${
+                        dragging ? 'opacity-25 pointer-events-none' : 'opacity-100'
+                    }`}
+                >
+                    {slots.map(h => {
+                        const picked = !dragging && Math.abs(h - current.start) < 1e-6;
+                        const whole = Math.abs(h - Math.round(h)) < 1e-6;
+                        // Hours already behind you can't be scheduled into
+                        const gone = h < minStart - 1e-6;
+                        return (
+                            <button
+                                key={h}
+                                data-picked={picked ? '1' : undefined}
+                                disabled={gone}
+                                aria-label={`Start at ${hourLabel(h)}`}
+                                aria-pressed={picked}
+                                onClick={() => onSetStart(h)}
+                                className={`flex-shrink-0 rounded-full border-0 tabular-nums transition-colors ${
+                                    gone ? 'cursor-default' : 'cursor-pointer'
+                                } ${whole ? 'px-3 text-[12px]' : 'px-2 text-[11px]'} h-8`}
+                                style={{
+                                    background: picked ? hex : 'rgba(255,255,255,0.06)',
+                                    color: picked ? '#111426' : 'rgba(255,255,255,0.6)',
+                                    opacity: gone && !picked ? 0.25 : 1,
+                                    fontWeight: picked ? 600 : 400,
+                                }}
+                            >
+                                {whole ? hourLabel(h) : `:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {/* One line, always — a clash appearing mid-drag must not add a
+                    row and jog the card taller under the finger */}
+                <div className="flex items-baseline gap-2 mt-2.5 h-[15px] overflow-hidden">
+                    <p className="text-[11px] tabular-nums truncate" style={{
+                        color: isToday && fires <= Date.now() ? 'rgba(255,255,255,0.3)' : `${NOW_HEX}bb`,
+                    }}>
+                        {isToday && fires <= Date.now()
+                            ? `${note} · reminder time already passed`
+                            : `${note} · reminder ${hourLabel(current.start - LEAD_MIN / 60)}`}
+                    </p>
+                    {/* Two blocks on the same hours is a real choice, not an
+                        error — but it hides one pill under the other, so say so */}
+                    {clash && (
+                        <p className="text-[11px] text-[#f6a58a] flex-shrink-0">clashes with {clash}</p>
+                    )}
+                </div>
             </div>
         </motion.div>
     );
@@ -1566,6 +1982,12 @@ export function TodayView({
     // Habit marks (newspaper, answer writing): localStorage seeds, server wins on merge.
     const [habits, setHabits] = useState<Record<string, boolean>>(loadHabits);
     const [habitBusy, setHabitBusy] = useState<Set<string>>(new Set());
+    // Blocks moved off their default window, and the sheet that moves them
+    const [blockTimes, setBlockTimes] = useState<BlockTimes>(loadBlockTimes);
+    const [timeTarget, setTimeTarget] = useState<PickTarget | null>(null);
+    const blockPush = useRef<number | undefined>(undefined);
+    const blockTimesRef = useRef(blockTimes);
+    blockTimesRef.current = blockTimes;
 
     useEffect(() => {
         axios.get(`${API}/api/study-time`).then(res => {
@@ -1629,6 +2051,40 @@ export function TodayView({
     useEffect(() => {
         try { localStorage.setItem(HABITS_KEY, JSON.stringify(habits)); } catch { /* quota */ }
     }, [habits]);
+
+    // Moved block times: one preference blob, so the phone and the iPad agree.
+    // Local edits are the ones being made right now, so they win the merge; the
+    // server only fills in keys this device hasn't heard of.
+    useEffect(() => {
+        axios.get(`${API}/api/preferences/block_times`).then(res => {
+            const raw = typeof res.data?.value === 'string' ? JSON.parse(res.data.value) : null;
+            if (!raw || typeof raw !== 'object') return;
+            setBlockTimes(prev => pruneBlockTimes({ ...raw, ...prev }, todayStr));
+        }).catch(() => { /* offline, absent, or an older backend — local wins */ });
+    }, []);
+    useEffect(() => {
+        try { localStorage.setItem(BLOCK_TIMES_KEY, JSON.stringify(blockTimes)); } catch { /* quota */ }
+    }, [blockTimes]);
+
+    /** Move a block, or clear the move when `start` is null. Writes through to
+        the backend; the reminder effect below picks the change up either way. */
+    const setBlockStart = (date: string, slotName: string, start: number | null) => {
+        // Built from the ref, not the render's copy: a drag can fire this again
+        // before React has committed the last one, and reading stale state
+        // would drop the earlier change.
+        const next = pruneBlockTimes({ ...blockTimesRef.current }, todayStr);
+        if (start === null) delete next[blockKey(date, slotName)];
+        else next[blockKey(date, slotName)] = start;
+        blockTimesRef.current = next;
+        setBlockTimes(next);
+        // Dragging a block crosses a snap step every few pixels; the state and
+        // localStorage keep up fine, but the sync goes out once the hand settles
+        window.clearTimeout(blockPush.current);
+        blockPush.current = window.setTimeout(() => {
+            axios.post(`${API}/api/preferences`, { key: 'block_times', value: JSON.stringify(next) })
+                .catch(() => { /* offline — localStorage holds it until next time */ });
+        }, 600);
+    };
 
     // Flip a habit mark: optimistic, POST /api/mark, revert on failure.
     // These keys are not in the schedule, so they never touch the ring/streak/stats.
@@ -1872,6 +2328,32 @@ export function TodayView({
     const awDate = `habit_${isoWeek}`;
     const awSlots = ['aw1', 'aw2', 'aw3', 'essay'];
     const awDone = awSlots.every(s => habits[`${awDate}_${s}`]);
+
+    // ── Reminders 10 minutes before each block ──
+    // Rescheduled whenever the plan, a mark, a moved time, or the recall count
+    // changes, so a block finished early stops nagging and a block moved to 7pm
+    // is announced at 6:50. Keyed on a signature of exactly that, since `plan`
+    // is a fresh array every render and would otherwise rewrite the tray on
+    // every paint.
+    const reminderSig = [
+        ...plan
+            .filter(d => !d.archived && d.date >= todayStr)
+            .slice(0, 4)
+            .map(d => `${d.date}:${d.slots.map(s =>
+                `${s.name}${s.completed ? '+' : '-'}@${blockTimes[blockKey(d.date, s.name)] ?? ''}`).join(',')}`),
+        // The two blocks that aren't plan slots
+        `${NEWS_KEY}${newsDone ? '+' : '-'}@${blockTimes[blockKey(todayStr, NEWS_KEY)] ?? ''}`,
+        `${RECALL_KEY}:${dueRevs.length}@${blockTimes[blockKey(todayStr, RECALL_KEY)] ?? ''}`,
+    ].join('|');
+    useEffect(() => {
+        if (!settings.blockReminders) { cancelBlockReminders(); return; }
+        scheduleBlockReminders(upcomingReminders({
+            plan, todayStr, nowMs: Date.now(), times: blockTimes,
+            recallCount: dueRevs.length, newsDone,
+        }));
+        // plan and blockTimes are read through the signature, not depended on
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [reminderSig, todayStr, settings.blockReminders]);
 
     return (
         <main className="max-w-[560px] lg:max-w-[980px] mx-auto pb-16">
@@ -2173,12 +2655,17 @@ export function TodayView({
                 {/* ── Day map: the day's shape at a glance, with a live now-line ── */}
                 {slots.length > 0 && (
                     <section className="mb-8">
+                        <SectionLabel>Day map</SectionLabel>
                         <DayTimeline
                             slots={slots}
                             dateStr={dateStr}
                             todayStr={todayStr}
                             newsDone={newsDone}
                             recallCount={dueRevs.length}
+                            blockTimes={blockTimes}
+                            picked={timeTarget}
+                            onPick={setTimeTarget}
+                            onSetStart={(name, start) => setBlockStart(dateStr, name, start)}
                         />
                     </section>
                 )}

@@ -1,0 +1,192 @@
+import { DayPlan } from './interfaces';
+import { summarizeTask } from './components/TaskContent';
+
+/** ── When the day's blocks actually happen ──
+    One source of truth for the day map and the reminders, so the pills you see
+    and the notifications you get can never drift apart.
+
+    These are wall-clock hours, NOT planner hours: the 06:00 rollover in day.ts
+    decides which *date* a moment belongs to, it does not move real
+    appointments. Anything here must be compared against `new Date()`. */
+
+/** Left and right edge of the day map: 6am → midnight. The planner day itself
+    rolls over at 6am, so midnight is comfortably inside it and a 9–11pm block
+    (or one pushed later) has room to sit rather than being clipped. */
+export const DAY_START = 6;
+export const DAY_END = 24;
+
+/** How long before a block starts its reminder fires */
+export const LEAD_MIN = 10;
+
+export interface Window {
+    /** Decimal wall-clock hours — 8.5 is 08:30 */
+    start: number;
+    end: number;
+}
+
+export const WINDOWS = {
+    /** The newspaper, first thing — ahead of the morning reading block */
+    news: { start: 7, end: 8 },
+    /** Reading block one — before the office day */
+    morning: { start: 8, end: 10 },
+    /** Weekend-only middle block; weekdays leave the day free */
+    midday: { start: 11.5, end: 13.5 },
+    /** Spaced-repetition recall, parked in the afternoon lull */
+    recall: { start: 15, end: 16 },
+    /** Reading block two — after dinner */
+    evening: { start: 21, end: 23 },
+} as const satisfies Record<string, Window>;
+
+/** The window a plan slot occupies by default. Weekday names ("Morning",
+    "Evening") match by keyword; weekend blocks ("Block 1/2/3") fall back to
+    position. */
+export function windowForSlot(name: string, idx: number): Window {
+    const n = name.toLowerCase();
+    if (n.includes('morning')) return WINDOWS.morning;
+    if (n.includes('evening') || n.includes('night')) return WINDOWS.evening;
+    if (n.includes('afternoon') || n.includes('noon')) return WINDOWS.midday;
+    const order: Window[] = [WINDOWS.morning, WINDOWS.midday, WINDOWS.evening];
+    return order[Math.min(idx, order.length - 1)];
+}
+
+/** Keys for the two daily blocks that aren't plan slots. Reserved names — the
+    scheduler only ever emits Morning/Evening/Block N, so they can share the
+    same override map without colliding. */
+export const NEWS_KEY = 'Newspaper';
+export const RECALL_KEY = 'Recall';
+
+/** Hand-moved block start times, keyed "YYYY-MM-DD_BlockName" → decimal hour.
+    A block can be dragged around a single day without touching the defaults. */
+export type BlockTimes = Record<string, number>;
+
+/** Rescheduling bounds and granularity. Only the START is bounded — a block may
+    end past the map's right edge (a 2-hour block moved to 11pm runs to 1am, and
+    still belongs to this planner day, which rolls over at 6 AM). The map draws
+    such a block clipped at midnight; capping the end instead would have
+    silently shortened it, and would stop the evening block moving past 9pm. */
+export const SNAP_MIN = 30;
+export const EARLIEST_START = DAY_START;
+export const LATEST_START = DAY_END;
+
+export function blockKey(dateStr: string, blockName: string): string {
+    return `${dateStr}_${blockName}`;
+}
+
+/** A block's default window moved to a hand-picked start, if one was set.
+    The block keeps its full length. */
+export function movedWindow(
+    dateStr: string, blockName: string, base: Window, times: BlockTimes = {},
+): Window {
+    const start = times[blockKey(dateStr, blockName)];
+    if (typeof start !== 'number' || !isFinite(start)) return base;
+    const clamped = Math.min(Math.max(start, EARLIEST_START), LATEST_START);
+    return { start: clamped, end: clamped + (base.end - base.start) };
+}
+
+/** Where a plan slot sits on a given day, hand-picked start included */
+export function slotWindow(
+    dateStr: string, slotName: string, idx: number, times: BlockTimes = {},
+): Window {
+    return movedWindow(dateStr, slotName, windowForSlot(slotName, idx), times);
+}
+
+/** Drop entries for days gone by, so a moved block never outlives its day */
+export function pruneBlockTimes(times: BlockTimes, todayStr: string): BlockTimes {
+    const out: BlockTimes = {};
+    for (const [k, v] of Object.entries(times)) {
+        if (k.slice(0, 10) >= todayStr) out[k] = v;
+    }
+    return out;
+}
+
+/** Local wall-clock Date for a decimal hour on a "YYYY-MM-DD" date */
+export function atHour(dateStr: string, hour: number): Date {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const h = Math.floor(hour);
+    return new Date(y, m - 1, d, h, Math.round((hour - h) * 60), 0, 0);
+}
+
+/** "8am", "9pm", "11:30am". Wraps past midnight, so a block ending at 24.5
+    reads "12:30am" rather than a nonsense 24-hour clock. */
+export function hourLabel(hour: number): string {
+    const raw = Math.floor(hour);
+    const min = Math.round((hour - raw) * 60);
+    const h24 = ((raw % 24) + 24) % 24;
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return `${h12}${min ? `:${String(min).padStart(2, '0')}` : ''}${h24 >= 12 ? 'pm' : 'am'}`;
+}
+
+export interface Reminder {
+    title: string;
+    body: string;
+    atMs: number;
+}
+
+export interface ReminderInput {
+    /** Full schedule; archived and past days are ignored */
+    plan: DayPlan[];
+    todayStr: string;
+    nowMs: number;
+    /** Hand-picked block starts */
+    times?: BlockTimes;
+    /** Chapters due for recall today — 0 means no recall reminder */
+    recallCount: number;
+    /** Today's newspaper already ticked off */
+    newsDone: boolean;
+    horizonDays?: number;
+}
+
+/** Notification wording is deliberately bare: the title is what and when
+    ("Art & Culture · 9pm"), the body is the reading itself. No lead-time
+    arithmetic, no slot jargon — the tray already says when it arrived. */
+const notifTitle = (what: string, startH: number) => `${what} · ${hourLabel(startH)}`;
+
+/** First chapter of a task, "+n" for the rest, whitespace tidied for one line */
+const notifBody = (task: string) => summarizeTask(task).replace(/\s+/g, ' ').trim();
+
+/** One reminder LEAD_MIN before each unfinished block — at its hand-picked time
+    when it has one — plus today's newspaper and recall windows. Looks
+    `horizonDays` ahead so the tray stays stocked even if the app isn't opened
+    for a couple of days; anything already marked done is skipped, so a finished
+    block never nags. Sorted by time. */
+export function upcomingReminders({
+    plan, todayStr, nowMs, times = {}, recallCount, newsDone, horizonDays = 3,
+}: ReminderInput): Reminder[] {
+    const out: Reminder[] = [];
+    const horizonMs = nowMs + horizonDays * 86_400_000;
+    const lead = LEAD_MIN * 60_000;
+    const push = (dateStr: string, startH: number, title: string, body: string) => {
+        const at = atHour(dateStr, startH).getTime() - lead;
+        if (at <= nowMs || at > horizonMs) return;
+        out.push({ title, body, atMs: at });
+    };
+
+    for (const day of plan) {
+        // Archived days are frozen history, and past days can't be reminded about
+        if (day.archived || day.date < todayStr) continue;
+
+        day.slots.forEach((slot, i) => {
+            if (slot.completed) return;
+            const w = slotWindow(day.date, slot.name, i, times);
+            push(day.date, w.start, notifTitle(slot.subject, w.start), notifBody(slot.task));
+        });
+
+        // The newspaper mark and the due-chapter count are both per-day state
+        // this view only knows for today, so only today gets these two.
+        if (day.date !== todayStr) continue;
+
+        if (!newsDone) {
+            const w = movedWindow(day.date, NEWS_KEY, WINDOWS.news, times);
+            push(day.date, w.start, notifTitle('Newspaper', w.start), '45 min');
+        }
+        if (recallCount > 0) {
+            const w = movedWindow(day.date, RECALL_KEY, WINDOWS.recall, times);
+            push(
+                day.date, w.start, notifTitle('Recall', w.start),
+                `${recallCount} chapter${recallCount === 1 ? '' : 's'} due`,
+            );
+        }
+    }
+
+    return out.sort((a, b) => a.atMs - b.atMs);
+}

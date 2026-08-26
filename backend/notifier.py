@@ -12,9 +12,16 @@ _IST = zoneinfo.ZoneInfo("Asia/Kolkata")
 # instead if you'd rather it open the web version.
 APP_URL = os.environ.get("APP_URL", "upscplanner://open")
 
-# Icon shown in the notification — only meaningful over http(s); a custom
-# scheme can't serve one, so leave it unset in that case.
-ICON_URL = f"{APP_URL}/favicon.png" if APP_URL.startswith("http") else None
+# Icon shown in the notification. This must be its own setting, not derived
+# from APP_URL: APP_URL defaults to the app's custom scheme, which can't serve
+# an image, so the icon came out empty and ntfy fell back to its own generic
+# tag glyph. Point it at the app icon the backend serves instead, so the daily
+# notification wears the app's own mark. (iOS local notifications — the block
+# reminders — always use the app icon and have no such setting.)
+ICON_URL = os.environ.get(
+    "NTFY_ICON_URL",
+    f"{os.environ.get('PUBLIC_BASE_URL', 'https://planner-936q.onrender.com')}/api/app-icon.png",
+) or None
 
 
 def _today_ist() -> datetime.date:

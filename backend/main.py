@@ -9,6 +9,7 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -27,7 +28,10 @@ from notifier import send_daily_notification
 
 app = FastAPI()
 
-ALLOWED_PREF_KEYS = {"ntfy_topic", "theme"}
+# "block_times" holds a JSON map of "YYYY-MM-DD_SlotName" → decimal start hour:
+# blocks the user moved off their default window, so the phone and the iPad
+# agree on when today's reading actually happens.
+ALLOWED_PREF_KEYS = {"ntfy_topic", "theme", "block_times"}
 
 class PreferenceInput(BaseModel):
     key: str
@@ -264,6 +268,19 @@ def post_confidence(key: str, level: str):
         raise HTTPException(status_code=400, detail=f"level must be one of {sorted(CONFIDENCE_LEVELS)}")
     set_confidence(key, level)
     return {"status": "success", "key": key, "level": level}
+
+_APP_ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app-icon.png")
+
+
+@app.get("/api/app-icon.png")
+def get_app_icon():
+    """The app icon, so the daily ntfy notification can wear it instead of
+    ntfy's generic tag glyph. ntfy fetches this by URL (see NTFY_ICON_URL)."""
+    if not os.path.exists(_APP_ICON):
+        raise HTTPException(status_code=404, detail="App icon not bundled")
+    return FileResponse(_APP_ICON, media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
 
 @app.get("/api/preferences/{key}")
 def get_pref_api(key: str):
