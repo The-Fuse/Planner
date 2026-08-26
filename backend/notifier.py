@@ -12,16 +12,14 @@ _IST = zoneinfo.ZoneInfo("Asia/Kolkata")
 # instead if you'd rather it open the web version.
 APP_URL = os.environ.get("APP_URL", "upscplanner://open")
 
-# Icon shown in the notification. This must be its own setting, not derived
-# from APP_URL: APP_URL defaults to the app's custom scheme, which can't serve
-# an image, so the icon came out empty and ntfy fell back to its own generic
-# tag glyph. Point it at the app icon the backend serves instead, so the daily
-# notification wears the app's own mark. (iOS local notifications — the block
-# reminders — always use the app icon and have no such setting.)
-ICON_URL = os.environ.get(
-    "NTFY_ICON_URL",
-    f"{os.environ.get('PUBLIC_BASE_URL', 'https://planner-936q.onrender.com')}/api/app-icon.png",
-) or None
+# Custom notification icon, off by default. This CANNOT make the daily
+# notification wear the app's icon on iOS: the notification is delivered by the
+# ntfy app, and iOS always shows the receiving app's own icon — no header
+# changes that. ntfy's Icon header is an Android nicety, and setting it costs us
+# the emoji Tags below, so it stays unset unless NTFY_ICON_URL says otherwise.
+# The app's own notifications (block reminders) already show the app icon
+# because the app itself delivers them.
+ICON_URL = os.environ.get("NTFY_ICON_URL") or None
 
 
 def _today_ist() -> datetime.date:
@@ -79,6 +77,13 @@ def get_today_backlog_notification(schedule_cache, completion_status):
     for day in schedule_cache:
         if day["date"] >= today_str:
             continue
+        # An archived day is frozen history: a replan already folded its unread
+        # pages into the live plan, so counting its incomplete slots counts the
+        # same reading twice. Every other consumer (stats, the app's backlog,
+        # the widget, the replan scan) skips these; this one didn't, which is
+        # why the notification claimed 33 pending against a cleared backlog.
+        if day.get("archived"):
+            continue
         for slot in day["slots"]:
             subj = slot.get("subject")
             if not subj or subj in ("Revision", "Buffer"):
@@ -90,7 +95,7 @@ def get_today_backlog_notification(schedule_cache, completion_status):
     # Also include today's pending slots as reminders
     today_slots = []
     for day in schedule_cache:
-        if day["date"] == today_str:
+        if day["date"] == today_str and not day.get("archived"):
             for slot in day["slots"]:
                 subj = slot.get("subject")
                 if not subj or subj in ("Revision", "Buffer"):
@@ -164,13 +169,15 @@ def get_today_backlog_notification(schedule_cache, completion_status):
     return chosen_subject, title, message
 
 
-def send_ntfy_notification(topic: str, title: str, message: str, tags: list = None, priority: str = "default", click_url: str = None, icon_url: str = None) -> bool:
+def send_ntfy_notification(topic: str, title: str, message: str, tags: list = None, priority: str = "default", click_url: str = None, icon_url: str = None):
     """
     Send a notification via ntfy.sh.
-    Returns True on success, False on failure.
+    Returns (ok, detail) — detail carries ntfy's own words on failure, because a
+    bare "Failed to reach ntfy.sh" left no way to tell a rate limit from a
+    timeout from a rejected header without Render's logs.
     """
     if not topic or not topic.strip():
-        return False
+        return False, "No topic configured"
 
     url = f"https://ntfy.sh/{topic.strip()}"
     headers = {
@@ -191,14 +198,27 @@ def send_ntfy_notification(topic: str, title: str, message: str, tags: list = No
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
 
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return resp.status in (200, 201)
+        # 10s was tight for a cold Render container's first outbound TLS
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            if resp.status in (200, 201):
+                return True, "sent"
+            return False, f"ntfy returned HTTP {resp.status}"
     except urllib.error.HTTPError as e:
-        print(f"ntfy HTTP error: {e.code} {e.reason}")
-        return False
+        try:
+            body = e.read().decode("utf-8", "replace")[:300]
+        except Exception:
+            body = ""
+        detail = f"ntfy HTTP {e.code} {e.reason}: {body}".strip()
+        print(detail)
+        return False, detail
     except urllib.error.URLError as e:
-        print(f"ntfy network error: {e.reason}")
-        return False
+        detail = f"ntfy network error: {e.reason}"
+        print(detail)
+        return False, detail
+    except Exception as e:  # malformed header, bad topic, anything else
+        detail = f"ntfy request failed: {type(e).__name__}: {e}"
+        print(detail)
+        return False, detail
 
 
 def send_daily_notification(schedule_cache, completion_status, topic: str) -> dict:
@@ -219,8 +239,7 @@ def send_daily_notification(schedule_cache, completion_status, topic: str) -> di
     }
     tags = subject_tags.get(subject, ["books"])
 
-    success = send_ntfy_notification(topic, title, message, tags=tags, priority="high", click_url=APP_URL, icon_url=ICON_URL)
+    success, detail = send_ntfy_notification(topic, title, message, tags=tags, priority="high", click_url=APP_URL, icon_url=ICON_URL)
     if success:
         return {"status": "sent", "subject": subject, "title": title}
-    else:
-        return {"status": "failed", "message": "Failed to reach ntfy.sh"}
+    return {"status": "failed", "message": detail}
