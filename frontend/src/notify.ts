@@ -7,7 +7,7 @@ const PHASE_END_ID = 8801;
     whole pool first, so the tray holds one current set instead of piling up
     duplicates every time the plan or a mark changes. */
 const BLOCK_ID_BASE = 8820;
-const BLOCK_ID_COUNT = 12;
+const BLOCK_ID_COUNT = 20;
 const BLOCK_IDS = Array.from({ length: BLOCK_ID_COUNT }, (_, i) => ({ id: BLOCK_ID_BASE + i }));
 
 /** Check permission, requesting once if undetermined. Returns whether granted.

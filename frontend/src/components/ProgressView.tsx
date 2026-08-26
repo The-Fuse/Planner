@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
 import { API } from '../api';
 import { DayPlan, Slot } from '../interfaces';
@@ -8,6 +8,8 @@ import { subjectColor } from '../subjectColors';
 import { pagesInTask, fmtMinutes } from '../insights';
 import { overrunInsight, loadStudyTime } from '../insights';
 import { plannerNow, localToday } from '../day';
+import { SettingsSheet } from './SettingsSheet';
+import { StreakFlame } from './StreakFlame';
 
 export interface DayStat {
     date: string;
@@ -322,6 +324,7 @@ export function ProgressView({
     const studyTime = loadStudyTime();
     const insight = overrunInsight(pastDays, studyTime);
     const [insightGone, setInsightGone] = useState(false);
+    const [settingsOpen, setSettingsOpen] = useState(false);
 
     // Sunday round-up over the last 7 tracked days (visible through Monday's
     // small hours — the planner day flips at 6 AM)
@@ -343,19 +346,35 @@ export function ProgressView({
 
     return (
         <main className="max-w-[560px] lg:max-w-[980px] mx-auto pb-16">
+            {/* ── Header: prep day + settings. The gear lives here, not on
+                   Today — Today is for doing the work. ── */}
             <header className="sticky-glass-header bg-[#08090b]/40 backdrop-blur-xl md:static md:bg-transparent md:backdrop-blur-none px-6 z-40">
-                <div className="max-w-[560px] lg:max-w-[980px] mx-auto">
-                    {prepDay > 0 && (
-                        <p className="text-[14px] font-normal text-white/55">
-                            Day {prepDay} of preparation
-                            {endDate ? (
-                                <span className="text-white/45"> · finishes {parseLocal(endDate).toLocaleString('default', { month: 'short', day: 'numeric' })}</span>
-                            ) : null}
-                        </p>
-                    )}
-                    <h1 className="font-display text-[28px] font-medium text-white leading-tight mt-0.5">Progress</h1>
+                <div className="flex items-start justify-between gap-4 max-w-[560px] lg:max-w-[980px] mx-auto">
+                    <div className="min-w-0">
+                        {prepDay > 0 && (
+                            <p className="text-[14px] font-normal text-white/55">
+                                Day {prepDay} of preparation
+                                {endDate ? (
+                                    <span className="text-white/45"> · finishes {parseLocal(endDate).toLocaleString('default', { month: 'short', day: 'numeric' })}</span>
+                                ) : null}
+                            </p>
+                        )}
+                        <h1 className="font-display text-[28px] font-medium text-white leading-tight mt-0.5">Progress</h1>
+                    </div>
+                    <button
+                        aria-label="Settings"
+                        className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 cursor-pointer text-white/75 backdrop-blur-xl"
+                        style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.14)' }}
+                        onClick={() => setSettingsOpen(true)}
+                    >
+                        <span className="material-symbols-outlined text-[20px]">settings</span>
+                    </button>
                 </div>
             </header>
+
+            <AnimatePresence>
+                {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
+            </AnimatePresence>
 
             {/* Two-column dashboard on large screens; single column on phone
                 and narrow tablets, source order intact. Equal-height columns with
@@ -389,9 +408,7 @@ export function ProgressView({
                         <p className="text-[13px] font-normal text-white/85 mt-1">blocks completed</p>
                         <p className="flex items-baseline gap-2 mt-3.5">
                             <span className={`pixel text-[24px] leading-none flex items-center gap-0.5 ${streak.current > 0 ? 'text-amber-200' : 'text-white'}`}>
-                                {streak.current > 0 && (
-                                    <span className="material-symbols-outlined text-[19px]">local_fire_department</span>
-                                )}
+                                {streak.current > 0 && <StreakFlame size={17} />}
                                 {streak.current}
                             </span>
                             <span className="text-[13px] font-normal text-white/85">day streak · best {streak.best}</span>

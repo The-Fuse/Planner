@@ -1,4 +1,4 @@
-import { DayPlan } from './interfaces';
+import { DayPlan, Slot } from './interfaces';
 import { summarizeTask } from './components/TaskContent';
 
 /** ── When the day's blocks actually happen ──
@@ -99,6 +99,36 @@ export function pruneBlockTimes(times: BlockTimes, todayStr: string): BlockTimes
     return out;
 }
 
+/** Blocks moved off their default window, as stored on this device */
+export const BLOCK_TIMES_KEY = 'planner-block-times-v1';
+
+export function loadBlockTimes(todayStr: string): BlockTimes {
+    try {
+        const raw = JSON.parse(localStorage.getItem(BLOCK_TIMES_KEY) || '{}');
+        return pruneBlockTimes(raw && typeof raw === 'object' ? raw : {}, todayStr);
+    } catch { return {}; }
+}
+
+/** Which block the day is on right now — the one whose window contains this
+    minute, else the next one still to come, else the earliest one left behind.
+    Completed blocks are skipped: finishing the morning early should hand the
+    day over to what's next, not keep dwelling on what's done. Null when
+    there's nothing left, which is the cue for a resting page. */
+export function activeSlot(
+    slots: Slot[], dateStr: string, nowH: number, times: BlockTimes = {},
+): Slot | null {
+    const open = slots
+        .map((s, i) => ({ s, w: slotWindow(dateStr, s.name, i, times) }))
+        .filter(x => !x.s.completed)
+        .sort((a, b) => a.w.start - b.w.start);
+    if (!open.length) return null;
+    return (
+        open.find(x => nowH >= x.w.start && nowH < x.w.end)
+        ?? open.find(x => x.w.start > nowH)
+        ?? open[0]
+    ).s;
+}
+
 /** Local wall-clock Date for a decimal hour on a "YYYY-MM-DD" date */
 export function atHour(dateStr: string, hour: number): Date {
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -133,7 +163,29 @@ export interface ReminderInput {
     recallCount: number;
     /** Today's newspaper already ticked off */
     newsDone: boolean;
+    /** Blocks still owed from earlier days, for the morning brief */
+    backlogCount?: number;
     horizonDays?: number;
+}
+
+/** The day's opening notification, at the 06:00 rollover: what's on, and when.
+    This is the app's own replacement for the ntfy morning push — delivered by
+    the app, so it wears the app's icon, needs no network and no third-party
+    quota. Nothing to say on a day that's empty or already finished. */
+function morningBrief(
+    day: DayPlan, times: BlockTimes, backlogCount: number,
+): { title: string; body: string } | null {
+    const open = day.slots
+        .map((s, i) => ({ s, w: slotWindow(day.date, s.name, i, times) }))
+        .filter(x => !x.s.completed)
+        .sort((a, b) => a.w.start - b.w.start);
+    if (!open.length) return null;
+    const parts = open.map(x => `${x.s.subject} ${hourLabel(x.w.start)}`);
+    if (backlogCount > 0) parts.push(`${backlogCount} to catch up`);
+    return {
+        title: `Today · ${open.length} block${open.length === 1 ? '' : 's'}`,
+        body: parts.join(' · '),
+    };
 }
 
 /** Notification wording is deliberately bare: the title is what and when
@@ -150,7 +202,8 @@ const notifBody = (task: string) => summarizeTask(task).replace(/\s+/g, ' ').tri
     for a couple of days; anything already marked done is skipped, so a finished
     block never nags. Sorted by time. */
 export function upcomingReminders({
-    plan, todayStr, nowMs, times = {}, recallCount, newsDone, horizonDays = 3,
+    plan, todayStr, nowMs, times = {}, recallCount, newsDone,
+    backlogCount = 0, horizonDays = 3,
 }: ReminderInput): Reminder[] {
     const out: Reminder[] = [];
     const horizonMs = nowMs + horizonDays * 86_400_000;
@@ -164,6 +217,14 @@ export function upcomingReminders({
     for (const day of plan) {
         // Archived days are frozen history, and past days can't be reminded about
         if (day.archived || day.date < todayStr) continue;
+
+        // The day's opening brief, at the rollover hour. No lead time — this one
+        // announces the day rather than a block, so it fires on the hour.
+        const brief = morningBrief(day, times, day.date === todayStr ? backlogCount : 0);
+        if (brief) {
+            const at = atHour(day.date, DAY_START).getTime();
+            if (at > nowMs && at <= horizonMs) out.push({ ...brief, atMs: at });
+        }
 
         day.slots.forEach((slot, i) => {
             if (slot.completed) return;

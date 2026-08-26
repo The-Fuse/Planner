@@ -2,17 +2,13 @@ import copy
 import os
 import re
 import json
-import atexit
 import datetime
 import zoneinfo
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from apscheduler.schedulers.background import BackgroundScheduler
-from apscheduler.triggers.cron import CronTrigger
 
 from scheduler import generate_schedule
 from storage import (
@@ -24,14 +20,15 @@ from storage import (
     load_reviews, set_review,
     load_confidence, set_confidence,
 )
-from notifier import send_daily_notification
 
 app = FastAPI()
 
 # "block_times" holds a JSON map of "YYYY-MM-DD_SlotName" → decimal start hour:
 # blocks the user moved off their default window, so the phone and the iPad
 # agree on when today's reading actually happens.
-ALLOWED_PREF_KEYS = {"ntfy_topic", "theme", "block_times"}
+# ("ntfy_topic" lived here until the morning brief became a local notification
+# the app schedules itself — see notify.ts / schedule.ts.)
+ALLOWED_PREF_KEYS = {"theme", "block_times"}
 
 class PreferenceInput(BaseModel):
     key: str
@@ -100,34 +97,6 @@ completion_dates = load_completion_dates()
 schedule_cache = _build_schedule_cache()
 
 
-def _fire_daily_notification():
-    """Called by APScheduler every day at 06:00 IST — best effort only, since
-    a sleeping free-tier instance may not be running. The GitHub Actions cron
-    is the reliable trigger; both share the same once-per-day guard."""
-    topic = get_preference("ntfy_topic")
-    if not topic:
-        return
-    today_ist = _ist_today().isoformat()
-    if get_preference("last_notified") == today_ist:
-        return
-    # Regenerate schedule so the job always uses fresh date-based data
-    current_schedule = generate_schedule()
-    current_status = load_progress()
-    result = send_daily_notification(current_schedule, current_status, topic)
-    if result.get("status") == "sent":
-        set_preference("last_notified", today_ist)
-
-
-# Set up daily scheduler — fires at 06:00 every day
-scheduler = BackgroundScheduler(timezone="Asia/Kolkata")
-scheduler.add_job(
-    _fire_daily_notification,
-    trigger=CronTrigger(hour=6, minute=0),
-    id="daily_notification",
-    replace_existing=True,
-)
-scheduler.start()
-atexit.register(lambda: scheduler.shutdown(wait=False))
 
 
 @app.get("/api/health")
@@ -269,19 +238,6 @@ def post_confidence(key: str, level: str):
     set_confidence(key, level)
     return {"status": "success", "key": key, "level": level}
 
-_APP_ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app-icon.png")
-
-
-@app.get("/api/app-icon.png")
-def get_app_icon():
-    """The app icon, so the daily ntfy notification can wear it instead of
-    ntfy's generic tag glyph. ntfy fetches this by URL (see NTFY_ICON_URL)."""
-    if not os.path.exists(_APP_ICON):
-        raise HTTPException(status_code=404, detail="App icon not bundled")
-    return FileResponse(_APP_ICON, media_type="image/png",
-                        headers={"Cache-Control": "public, max-age=86400"})
-
-
 @app.get("/api/preferences/{key}")
 def get_pref_api(key: str):
     val = get_preference(key)
@@ -411,29 +367,6 @@ def replan():
     schedule_cache = _build_schedule_cache()
     return {**preview, "archived_days": len(archive), "applied": True}
 
-
-@app.post("/api/notify")
-def trigger_notification(force: bool = False):
-    """
-    Send the daily backlog notification using the saved ntfy_topic.
-
-    Idempotent per day (IST) so the external cron and the in-process scheduler
-    can both call it without double-notifying; pass force=true to override.
-    """
-    topic = get_preference("ntfy_topic")
-    if not topic:
-        raise HTTPException(status_code=400, detail="No ntfy topic configured. Save one via POST /api/preferences with key=ntfy_topic.")
-
-    today_ist = _ist_today().isoformat()
-    if not force and get_preference("last_notified") == today_ist:
-        return {"status": "already_sent", "date": today_ist}
-
-    current_schedule = generate_schedule()
-    current_status = load_progress()
-    result = send_daily_notification(current_schedule, current_status, topic)
-    if result.get("status") == "sent":
-        set_preference("last_notified", today_ist)
-    return result
 
 if __name__ == "__main__":
     import uvicorn

@@ -20,6 +20,11 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         let shared = UserDefaults(suiteName: "group.com.kr1da.planner")
         shared?.set(json, forKey: "planJSON")
         shared?.set(Date().timeIntervalSince1970, forKey: "planJSONUpdated")
+        // Blocks moved off their default window today — the widget needs these
+        // to know which block is on, and so to pick the wash's hue.
+        if let blockTimes = call.getString("blockTimes") {
+            shared?.set(blockTimes, forKey: "blockTimesJSON")
+        }
         if #available(iOS 14.0, *) {
             WidgetCenter.shared.reloadAllTimelines()
         }

@@ -5,26 +5,14 @@ import { DayPlan, Slot, SubjectStats } from './interfaces';
 import { TodayView } from './components/TodayView';
 import { ProgressView, DayStat } from './components/ProgressView';
 
-import { Capacitor, registerPlugin } from '@capacitor/core';
 import { API } from './api';
 import { personalPace, loadStudyTime } from './insights';
 import { localToday } from './day';
-
-// Native-only bridge: hands the fetched plan to the home-screen widget
-const WidgetBridge = registerPlugin<{ setPlan(opts: { json: string }): Promise<void> }>('WidgetBridge');
+import { activeSlot, loadBlockTimes } from './schedule';
+import { subjectColor, NEUTRAL_WASH } from './subjectColors';
+import { pushPlanToWidget } from './widget';
 
 const CACHE_KEY = 'planner-cache-v1';
-
-/** Hand the plan to the home-screen widget. The widget only ever shows pending
-    work — archived days are stripped to their completed slots so replanned
-    backlog doesn't resurface. Called on every fetch AND every mark, so the
-    widget never lags a completion. */
-function pushPlanToWidget(plan: DayPlan[]) {
-    if (!Capacitor.isNativePlatform()) return;
-    const widgetPlan = plan.map(d =>
-        d.archived ? { ...d, slots: d.slots.filter(s => s.completed) } : d);
-    WidgetBridge.setPlan({ json: JSON.stringify(widgetPlan) }).catch(() => { /* widget bridge unavailable */ });
-}
 
 export default function App() {
     const [schedule, setSchedule] = useState<DayPlan[]>([]);
@@ -137,7 +125,9 @@ export default function App() {
         });
 
         pd.sort((a, b) => a.date.localeCompare(b.date));
-        return { backlog: bl, history: hist, today: tp, upcoming: upc, streak: { current, best }, pastDays: pd };
+        // tp is assigned inside the forEach above, which TS can't see — without
+        // the cast it infers `never` and nothing can read today's slots
+        return { backlog: bl, history: hist, today: tp as DayPlan | null, upcoming: upc, streak: { current, best }, pastDays: pd };
     }, [schedule, todayStr]);
 
     const [busy, setBusy] = useState<string | null>(null);
@@ -192,6 +182,32 @@ export default function App() {
 
     const [view, setView] = useState<'today' | 'progress'>('today');
 
+    // ── The page's light follows the block the day is on ──
+    // A minute heartbeat, because "which block is on" is a function of the wall
+    // clock — and it also picks up a block whose time was moved in TodayView.
+    const [minute, setMinute] = useState(0);
+    useEffect(() => {
+        const id = window.setInterval(() => setMinute(m => m + 1), 60_000);
+        const onShow = () => { if (document.visibilityState === 'visible') setMinute(m => m + 1); };
+        document.addEventListener('visibilitychange', onShow);
+        return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onShow); };
+    }, []);
+
+    const wash = useMemo(() => {
+        if (view === 'progress') return { key: 'progress', css: null };
+        // Wall clock, not plannerNow() — block windows are real appointments
+        const now = new Date();
+        const slot = today
+            ? activeSlot(today.slots, today.date, now.getHours() + now.getMinutes() / 60,
+                         loadBlockTimes(todayStr))
+            : null;
+        // Nothing left to do (or no plan): the page rests on its neutral light
+        if (!slot) return { key: 'rest', css: NEUTRAL_WASH };
+        return { key: slot.subject, css: subjectColor(slot.subject).wash };
+        // minute is the heartbeat — it is the point of the dependency
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [view, today, todayStr, minute]);
+
     // Scroll to the top BEFORE the state change, not in an effect after it —
     // the nav thumb's layoutId measures the old and new pill around the same
     // frame, and a scroll jump in between makes it fly in vertically.
@@ -225,10 +241,27 @@ export default function App() {
     return (
         <div className="relative min-h-screen bg-[#08090b] flex flex-col">
 
-            {/* ── Page surfaces: a coloured wash bleeding from the top (violet on
-                   Today, blue on Progress) over a fixed dotted grid ── */}
-            <div aria-hidden className={`page-wash wash-today ${view === 'today' ? 'opacity-100' : 'opacity-0'}`} />
-            <div aria-hidden className={`page-wash wash-progress ${view === 'progress' ? 'opacity-100' : 'opacity-0'}`} />
+            {/* ── Page surfaces: a coloured wash bleeding from the top over a
+                   fixed dotted grid. On Today it carries the hue of the block
+                   the day is on; Progress keeps its own blue.
+
+                   Two layers, not one: `background` doesn't animate, so a
+                   single element would snap from violet to coral. AnimatePresence
+                   keeps the outgoing wash mounted and fades it out under the
+                   incoming one — a real cross-fade. (Hence no opacity
+                   transition on .page-wash itself; framer owns it.) ── */}
+            <AnimatePresence initial={false}>
+                <motion.div
+                    key={wash.key}
+                    aria-hidden
+                    className={`page-wash ${wash.css ? '' : 'wash-progress'}`}
+                    style={wash.css ? { background: wash.css } : undefined}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.85, ease: 'easeInOut' }}
+                />
+            </AnimatePresence>
             <div aria-hidden className="dot-grid" />
 
             {/* ── Desktop top nav (hidden on mobile) ──

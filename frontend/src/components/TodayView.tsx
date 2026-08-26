@@ -16,9 +16,11 @@ import {
     scheduleBlockReminders, cancelBlockReminders,
 } from '../notify';
 import { plannerNow, localToday } from '../day';
+import { StreakFlame } from './StreakFlame';
+import { pushPlanToWidget } from '../widget';
 import {
     DAY_START, DAY_END, WINDOWS, LEAD_MIN, SNAP_MIN, EARLIEST_START, LATEST_START,
-    NEWS_KEY, RECALL_KEY, Window, BlockTimes, blockKey,
+    NEWS_KEY, RECALL_KEY, Window, BlockTimes, BLOCK_TIMES_KEY, blockKey, loadBlockTimes,
     movedWindow, windowForSlot, hourLabel, atHour,
     pruneBlockTimes, upcomingReminders,
 } from '../schedule';
@@ -164,14 +166,9 @@ function loadHabits(): Record<string, boolean> {
     try { return JSON.parse(localStorage.getItem(HABITS_KEY) || '{}'); } catch { return {}; }
 }
 
-/** Blocks moved off their default window, keyed "YYYY-MM-DD_SlotName" */
-const BLOCK_TIMES_KEY = 'planner-block-times-v1';
-function loadBlockTimes(): BlockTimes {
-    try {
-        const raw = JSON.parse(localStorage.getItem(BLOCK_TIMES_KEY) || '{}');
-        return pruneBlockTimes(raw && typeof raw === 'object' ? raw : {}, localToday());
-    } catch { return {}; }
-}
+/** Blocks moved off their default window, keyed "YYYY-MM-DD_SlotName".
+    Shared with App.tsx, which reads the same store to tint the page wash. */
+const readBlockTimes = () => loadBlockTimes(localToday());
 
 /** ISO-8601 week id, e.g. "2026-W30" — Monday-first, week 1 holds the year's first Thursday */
 function isoWeekId(d: Date): string {
@@ -512,7 +509,7 @@ const NOW_HEX = '#d8e04a';
 const NEWS_HEX = '#a9b6f0';
 const RECALL_HEX = '#7fd9f0';
 
-/** Which block the day map was tapped on — what the time sheet will move */
+/** Which block the day map was tapped on — what the time strip will move */
 type PickTarget =
     | { kind: 'slot'; slot: Slot; idx: number }
     | { kind: 'news' }
@@ -1350,158 +1347,6 @@ function FocusSheet({
     );
 }
 
-/** −/value/+ stepper: 32px round chips flanking a large tabular value */
-function Stepper({
-    label, value, min, max, step, onChange,
-}: {
-    label: string; value: number; min: number; max: number; step: number;
-    onChange: (v: number) => void;
-}) {
-    const set = (v: number) => onChange(Math.min(max, Math.max(min, v)));
-    return (
-        <div className="flex items-center justify-between">
-            <span className="text-[14px] text-on-surface/85">{label}</span>
-            <div className="flex items-center gap-4">
-                <button
-                    aria-label={`Decrease ${label}`}
-                    disabled={value <= min}
-                    className="w-8 h-8 rounded-full glass-chip flex items-center justify-center border-0 cursor-pointer text-on-surface-variant/70 disabled:opacity-30"
-                    onClick={() => set(value - step)}
-                >
-                    <span className="material-symbols-outlined text-[18px]">remove</span>
-                </button>
-                <span className="pixel text-[22px] text-white w-10 text-center">{value}</span>
-                <button
-                    aria-label={`Increase ${label}`}
-                    disabled={value >= max}
-                    className="w-8 h-8 rounded-full glass-chip flex items-center justify-center border-0 cursor-pointer text-on-surface-variant/70 disabled:opacity-30"
-                    onClick={() => set(value + step)}
-                >
-                    <span className="material-symbols-outlined text-[18px]">add</span>
-                </button>
-            </div>
-        </div>
-    );
-}
-
-/** iOS-style glass switch row */
-function ToggleRow({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
-    return (
-        <button
-            className="w-full flex items-center justify-between bg-transparent border-0 p-0 cursor-pointer"
-            role="switch"
-            aria-checked={on}
-            aria-label={label}
-            onClick={() => onChange(!on)}
-        >
-            <span className="text-[14px] text-on-surface/85">{label}</span>
-            <span
-                className="relative w-[46px] h-[28px] rounded-full transition-colors flex-shrink-0"
-                style={{ background: on ? '#a9b6f0' : 'rgba(255,255,255,0.12)' }}
-            >
-                <span
-                    className="absolute top-[3px] w-[22px] h-[22px] rounded-full bg-white transition-all"
-                    style={{ left: on ? '21px' : '3px' }}
-                />
-            </span>
-        </button>
-    );
-}
-
-/** Full-screen settings sheet: focus lengths, sounds, and the reminder topic */
-function SettingsSheet({ onClose }: { onClose: () => void }) {
-    const [settings, setSettings] = useSettings();
-    const [topic, setTopic] = useState('');
-    const savedTopic = useRef('');
-
-    useEffect(() => {
-        axios.get(`${API}/api/preferences/ntfy_topic`).then(res => {
-            const v = typeof res.data?.value === 'string' ? res.data.value : '';
-            savedTopic.current = v;
-            setTopic(v);
-        }).catch(() => { /* offline — leave blank */ });
-    }, []);
-
-    const saveTopic = () => {
-        const v = topic.trim();
-        if (v === savedTopic.current) return;
-        savedTopic.current = v;
-        axios.post(`${API}/api/preferences`, { key: 'ntfy_topic', value: v }).catch(() => { /* retry on next blur */ });
-    };
-
-    return (
-        <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 32 }}
-            className="fixed inset-0 z-[70] flex flex-col bg-[#08090b]/85 backdrop-blur-2xl px-8 pb-10 pt-[calc(env(safe-area-inset-top)+1.5rem)]"
-        >
-            <div className="flex items-center justify-between">
-                <h2 className="font-display text-[22px] font-semibold text-on-surface tracking-tight">Settings</h2>
-                <button
-                    aria-label="Close settings"
-                    className="w-10 h-10 rounded-full glass-chip flex items-center justify-center border-0 cursor-pointer text-on-surface-variant/70"
-                    onClick={onClose}
-                >
-                    <span className="material-symbols-outlined text-[20px]">close</span>
-                </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto no-scrollbar mt-6 space-y-4">
-                <div className="glass-card rounded-[24px] px-5 py-5 space-y-5">
-                    <p className="mono-label text-white/50">Session lengths</p>
-                    <Stepper label="Focus" value={settings.focusMin} min={15} max={60} step={5}
-                        onChange={v => setSettings({ focusMin: v })} />
-                    <Stepper label="Break" value={settings.breakMin} min={3} max={15} step={1}
-                        onChange={v => setSettings({ breakMin: v })} />
-                    <Stepper label="Long break" value={settings.longBreakMin} min={10} max={30} step={5}
-                        onChange={v => setSettings({ longBreakMin: v })} />
-                </div>
-
-                <div className="glass-card rounded-[24px] px-5 py-5 space-y-4">
-                    <p className="mono-label text-white/50">Sound</p>
-                    <ToggleRow label="Phase chimes" on={settings.chimes} onChange={v => setSettings({ chimes: v })} />
-                    <ToggleRow label="Ambient noise" on={settings.ambient} onChange={v => setSettings({ ambient: v })} />
-                </div>
-
-                <div className="glass-card rounded-[24px] px-5 py-5 space-y-4">
-                    <p className="mono-label text-white/50">Memory</p>
-                    <ToggleRow label="Recall after finishing" on={settings.recall} onChange={v => setSettings({ recall: v })} />
-                </div>
-
-                <div className="glass-card rounded-[24px] px-5 py-5 space-y-2">
-                    <p className="mono-label text-white/50">Block reminders</p>
-                    <ToggleRow
-                        label={`Notify ${LEAD_MIN} min before`}
-                        on={settings.blockReminders}
-                        onChange={v => setSettings({ blockReminders: v })}
-                    />
-                    <p className="text-on-surface-variant/40 text-[11px] leading-relaxed">
-                        Paper {hourLabel(WINDOWS.news.start)}–{hourLabel(WINDOWS.news.end)}
-                        {' · '}Morning {hourLabel(WINDOWS.morning.start)}–{hourLabel(WINDOWS.morning.end)}
-                        {' · '}Recall {hourLabel(WINDOWS.recall.start)}–{hourLabel(WINDOWS.recall.end)}
-                        {' · '}Evening {hourLabel(WINDOWS.evening.start)}–{hourLabel(WINDOWS.evening.end)}
-                        <br />Tap a block on the day map to move it for today.
-                    </p>
-                </div>
-
-                <div className="glass-card rounded-[24px] px-5 py-5">
-                    <p className="mono-label text-white/50 mb-3">Daily reminder topic</p>
-                    <input
-                        type="text"
-                        value={topic}
-                        placeholder="ntfy.sh topic"
-                        className="w-full bg-white/[0.06] rounded-xl px-4 py-3 text-white placeholder:text-on-surface-variant/35 border-0 outline-none text-[14px]"
-                        onChange={e => setTopic(e.target.value)}
-                        onBlur={saveTopic}
-                    />
-                    <p className="text-on-surface-variant/40 text-[11px] mt-2">Get a 6 AM plan notification via the ntfy app</p>
-                </div>
-            </div>
-        </motion.div>
-    );
-}
 
 /** Standalone "log pages" sheet — record how far you've read on a task
     without running a focus session. Writes the last page reached. */
@@ -1955,7 +1800,6 @@ export function TodayView({
     // Backlog lists open as a full-screen sheet — expanding them in place
     // pushed the rows below the fold, so the tap led nowhere visible
     const [listSheet, setListSheet] = useState<'catchup' | 'upcoming' | null>(null);
-    const [settingsOpen, setSettingsOpen] = useState(false);
     const [subjectFilter, setSubjectFilter] = useState<string | null>(null);
     const [upcomingFilter, setUpcomingFilter] = useState<string | null>(null);
     // Focus session target + studied time per task ("date_slot" → seconds).
@@ -1983,7 +1827,7 @@ export function TodayView({
     const [habits, setHabits] = useState<Record<string, boolean>>(loadHabits);
     const [habitBusy, setHabitBusy] = useState<Set<string>>(new Set());
     // Blocks moved off their default window, and the sheet that moves them
-    const [blockTimes, setBlockTimes] = useState<BlockTimes>(loadBlockTimes);
+    const [blockTimes, setBlockTimes] = useState<BlockTimes>(readBlockTimes);
     const [timeTarget, setTimeTarget] = useState<PickTarget | null>(null);
     const blockPush = useRef<number | undefined>(undefined);
     const blockTimesRef = useRef(blockTimes);
@@ -2077,6 +1921,9 @@ export function TodayView({
         else next[blockKey(date, slotName)] = start;
         blockTimesRef.current = next;
         setBlockTimes(next);
+        // The widget's wash follows the block that's on, so it needs the new
+        // time now, not at the next fetch
+        pushPlanToWidget(plan);
         // Dragging a block crosses a snap step every few pixels; the state and
         // localStorage keep up fine, but the sync goes out once the hand settles
         window.clearTimeout(blockPush.current);
@@ -2344,12 +2191,13 @@ export function TodayView({
         // The two blocks that aren't plan slots
         `${NEWS_KEY}${newsDone ? '+' : '-'}@${blockTimes[blockKey(todayStr, NEWS_KEY)] ?? ''}`,
         `${RECALL_KEY}:${dueRevs.length}@${blockTimes[blockKey(todayStr, RECALL_KEY)] ?? ''}`,
+        `catchup:${backlog.length}`,
     ].join('|');
     useEffect(() => {
         if (!settings.blockReminders) { cancelBlockReminders(); return; }
         scheduleBlockReminders(upcomingReminders({
             plan, todayStr, nowMs: Date.now(), times: blockTimes,
-            recallCount: dueRevs.length, newsDone,
+            recallCount: dueRevs.length, newsDone, backlogCount: backlog.length,
         }));
         // plan and blockTimes are read through the signature, not depended on
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2357,31 +2205,35 @@ export function TodayView({
 
     return (
         <main className="max-w-[560px] lg:max-w-[980px] mx-auto pb-16">
-            {/* ── Header: date + settings ── */}
+            {/* ── Header: the date, and the streak where the gear used to be.
+                   Settings moved to Progress — Today is for doing the work, and
+                   the corner is better spent on the reason to keep going. ── */}
             <header className="sticky-glass-header bg-[#08090b]/40 backdrop-blur-xl md:static md:bg-transparent md:backdrop-blur-none px-6 z-40">
                 <div className="flex items-start justify-between gap-4 max-w-[560px] lg:max-w-[980px] mx-auto">
                     <div className="min-w-0">
-                        <p className="text-[14px] text-white/55 font-normal flex items-center gap-2">
+                        <p className="text-[14px] text-white/55 font-normal">
                             {dateObj.toLocaleString('default', { weekday: 'long' })}
-                            {streak.current > 0 && (
-                                <span className="inline-flex items-center gap-0.5 text-amber-200/80">
-                                    <span className="material-symbols-outlined text-[14px]">local_fire_department</span>
-                                    <span className="text-[12px] font-medium pixel">{streak.current}</span>
-                                </span>
-                            )}
                         </p>
                         <h1 className="font-display text-[28px] font-medium text-white leading-tight mt-0.5">
                             {dateObj.getDate()} {dateObj.toLocaleString('default', { month: 'long' })}
                         </h1>
                     </div>
-                    <button
-                        aria-label="Settings"
-                        className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 cursor-pointer text-white/75 backdrop-blur-xl"
-                        style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.14)' }}
-                        onClick={() => setSettingsOpen(true)}
-                    >
-                        <span className="material-symbols-outlined text-[20px]">settings</span>
-                    </button>
+                    {streak.current > 0 && (
+                        <div
+                            title={`${streak.current}-day streak · best ${streak.best}`}
+                            className="flex-shrink-0 h-10 px-3.5 rounded-full flex items-center gap-1.5 backdrop-blur-xl"
+                            style={{
+                                background: 'linear-gradient(180deg, rgba(255,176,80,0.22) 0%, rgba(255,104,44,0.12) 100%)',
+                                border: '1px solid rgba(255,168,88,0.30)',
+                                boxShadow: '0 0 20px -5px rgba(255,132,56,0.45)',
+                            }}
+                        >
+                            <StreakFlame size={17} />
+                            <span className="pixel text-[14px] leading-none" style={{ color: '#ffd7b0' }}>
+                                {streak.current}
+                            </span>
+                        </div>
+                    )}
                 </div>
             </header>
 
@@ -2542,6 +2394,24 @@ export function TodayView({
                     )}
                 </AnimatePresence>
 
+                {/* ── Day map: the day's shape at a glance, with a live now-line ── */}
+                {slots.length > 0 && (
+                    <section className="mb-8">
+                        <SectionLabel>Day map</SectionLabel>
+                        <DayTimeline
+                            slots={slots}
+                            dateStr={dateStr}
+                            todayStr={todayStr}
+                            newsDone={newsDone}
+                            recallCount={dueRevs.length}
+                            blockTimes={blockTimes}
+                            picked={timeTarget}
+                            onPick={setTimeTarget}
+                            onSetStart={(name, start) => setBlockStart(dateStr, name, start)}
+                        />
+                    </section>
+                )}
+
                 {/* ── Recall: spaced-repetition; tap a chapter to self-test ── */}
                 {dueRevs.length > 0 && (
                     <section className="mb-8">
@@ -2652,28 +2522,12 @@ export function TodayView({
                     </section>
                 )}
 
-                {/* ── Day map: the day's shape at a glance, with a live now-line ── */}
-                {slots.length > 0 && (
-                    <section className="mb-8">
-                        <SectionLabel>Day map</SectionLabel>
-                        <DayTimeline
-                            slots={slots}
-                            dateStr={dateStr}
-                            todayStr={todayStr}
-                            newsDone={newsDone}
-                            recallCount={dueRevs.length}
-                            blockTimes={blockTimes}
-                            picked={timeTarget}
-                            onPick={setTimeTarget}
-                            onSetStart={(name, start) => setBlockStart(dateStr, name, start)}
-                        />
-                    </section>
-                )}
 
               </div>{/* end primary column */}
 
-              {/* Secondary column — recall, practice, and the backlog */}
+              {/* Secondary column — practice, catch-up and the road ahead */}
               <div className="lg:pl-10 lg:border-l lg:border-white/[0.06]">
+
                 {/* ── Practice: daily newspaper + weekly answer writing, tracked apart from the plan ── */}
                 <section className="mb-8">
                     <SectionLabel>Practice</SectionLabel>
@@ -2795,7 +2649,10 @@ export function TodayView({
                        the bar shows which subjects the catch-up is made of. ── */}
                 {(backlog.length > 0 || upcomingRows.length > 0) && (
                     <section className="mt-10">
-                        <SectionLabel>Backlog</SectionLabel>
+                        {/* "Backlog" only means something when something is
+                            actually behind. With catch-up cleared this card is
+                            just the road ahead, so it says so. */}
+                        <SectionLabel>{backlog.length > 0 ? 'Backlog' : 'Still to read'}</SectionLabel>
                         <div className="card-azure rounded-[26px] p-5">
                             <div className="flex items-start justify-between gap-4">
                                 {backlog.length > 0 && (
@@ -3015,11 +2872,6 @@ export function TodayView({
                         </motion.div>
                     );
                 })()}
-            </AnimatePresence>
-
-            {/* ── Settings ── */}
-            <AnimatePresence>
-                {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
             </AnimatePresence>
         </main>
     );
