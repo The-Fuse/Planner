@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { DayPlan } from './interfaces';
 import { localToday } from './day';
-import { loadBlockTimes } from './schedule';
+import { loadBlockTimesDoc } from './schedule';
 
 // Native-only bridge: hands the fetched plan to the home-screen widget
 const WidgetBridge = registerPlugin<{
@@ -21,6 +21,8 @@ export function pushPlanToWidget(plan: DayPlan[]) {
         d.archived ? { ...d, slots: d.slots.filter(s => s.completed) } : d);
     WidgetBridge.setPlan({
         json: JSON.stringify(widgetPlan),
-        blockTimes: JSON.stringify(loadBlockTimes(localToday())),
+        // The stamped document, not the bare map: the widget compares this
+        // stamp against the server's to decide which copy is newer.
+        blockTimes: JSON.stringify(loadBlockTimesDoc(localToday())),
     }).catch(() => { /* widget bridge unavailable */ });
 }

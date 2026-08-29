@@ -531,6 +531,7 @@ const NARROW_TICKS = new Set([6, 10, 14, 18, 24]);
     tap. */
 function DayTimeline({
     slots, dateStr, todayStr, newsDone, recallCount, blockTimes, picked, onPick, onSetStart,
+    dragging, onDragging,
 }: {
     slots: Slot[]; dateStr: string; todayStr: string;
     newsDone: boolean; recallCount: number;
@@ -541,6 +542,10 @@ function DayTimeline({
     onPick: (target: PickTarget | null) => void;
     /** Chosen start for the picked block; null restores its default */
     onSetStart: (blockName: string, start: number | null) => void;
+    /** A block is in hand right now. Lifted, because the hero card has to
+        hold still until the hand lets go — see `settledTimes` in TodayView. */
+    dragging: boolean;
+    onDragging: (v: boolean) => void;
 }) {
     const START = DAY_START, END = DAY_END, SPAN = END - START;
 
@@ -587,8 +592,15 @@ function DayTimeline({
         dim: recallCount === 0,
         pick: { kind: 'recall' },
     }));
-    // Left to right, so a moved block lands where the eye expects it
-    segs.sort((a, b) => a.start - b.start);
+    // Paint later blocks over earlier ones — but as z-index, NOT by sorting the
+    // array. These pills are absolutely positioned, so sorting only ever changed
+    // paint order; what it also did was move the dragged pill's DOM node when it
+    // passed a neighbour, and relocating a node drops its pointer capture. The
+    // drag died mid-gesture, `lostpointercapture` fired dragEnd, and the hero
+    // card unfroze — all at the moment two blocks crossed.
+    const stackRank = new Map(
+        [...segs].sort((a, b) => a.start - b.start).map((s, i) => [s.key, i + 1]),
+    );
 
     const pct = (h: number) => `${Math.min(Math.max(((h - START) / SPAN) * 100, 0), 100)}%`;
 
@@ -621,7 +633,6 @@ function DayTimeline({
     // also what keeps the label and the chips in step with the pill.
     const trackRef = useRef<HTMLDivElement | null>(null);
     const drag = useRef<{ id: number; x0: number; from: number; moved: boolean } | null>(null);
-    const [dragging, setDragging] = useState(false);
     const step = SNAP_MIN / 60;
     // Nothing can be scheduled into the past — the next whole step is the floor.
     // The 30s heartbeat above keeps this current as the day goes on.
@@ -642,19 +653,21 @@ function DayTimeline({
         const hours = (e.clientX - d.x0) * (SPAN / width);
         const next = Math.min(Math.max(Math.round((d.from + hours) / step) * step, minStart), LATEST_START);
         // A sub-step wobble isn't a drag — let it stay a tap
-        if (Math.abs(e.clientX - d.x0) > 3 && !d.moved) { d.moved = true; setDragging(true); }
+        if (Math.abs(e.clientX - d.x0) > 3 && !d.moved) { d.moved = true; onDragging(true); }
         if (Math.abs(next - pickedSpec.current.start) > 1e-6) onSetStart(pickedSpec.key, next);
     };
     // A drag ends with a click event too — this swallows exactly that one, so
-    // letting go doesn't also put the strip away. Cleared on every fresh press:
-    // a release that produces no click (finger lifted off the pill) would
-    // otherwise leave the flag set and eat the next tap on any block.
-    const swallowClick = useRef(false);
+    // letting go doesn't also put the strip away. It expires on a deadline
+    // rather than waiting to be cleared by the next press: a release that
+    // produces no click at all (finger lifted off the pill, keyboard
+    // activation, pointer capture torn down) would otherwise leave the flag
+    // standing and eat a later tap on any block.
+    const swallowUntil = useRef(0);
     const dragEnd = (e: React.PointerEvent) => {
         if (drag.current?.id !== e.pointerId) return;
-        swallowClick.current = drag.current.moved;
+        swallowUntil.current = drag.current.moved ? Date.now() + 350 : 0;
         drag.current = null;
-        setDragging(false);
+        onDragging(false);
     };
 
     return (
@@ -714,13 +727,10 @@ function DayTimeline({
                             // Tapping the open block again puts the strip away —
                             // unless the "tap" was the end of a drag
                             onClick={() => {
-                                if (swallowClick.current) { swallowClick.current = false; return; }
+                                if (Date.now() < swallowUntil.current) return;
                                 if (s.pick) onPick(inHand ? null : s.pick);
                             }}
-                            onPointerDown={e => {
-                                swallowClick.current = false;
-                                if (inHand) dragStart(e, s.start);
-                            }}
+                            onPointerDown={e => { if (inHand) dragStart(e, s.start); }}
                             onPointerMove={inHand ? dragMove : undefined}
                             onPointerUp={inHand ? dragEnd : undefined}
                             onPointerCancel={inHand ? dragEnd : undefined}
@@ -746,7 +756,7 @@ function DayTimeline({
                                 opacity: s.dim ? 0.4 : pickedSpec && !inHand ? 0.45 : 1,
                                 // The block being placed rides above the rest,
                                 // so it stays readable when it lands on one
-                                zIndex: inHand ? 20 : undefined,
+                                zIndex: inHand ? 20 : stackRank.get(s.key),
                                 boxShadow: inHand
                                     // The block in hand
                                     ? `0 0 0 2px ${NOW_HEX}, 0 6px 18px -6px ${NOW_HEX}66`
@@ -1832,6 +1842,8 @@ export function TodayView({
     /** When this device's copy was last edited — the tiebreak against the server */
     const blockStamp = useRef(readBlockTimes().t);
     const [timeTarget, setTimeTarget] = useState<PickTarget | null>(null);
+    // A block is being dragged in the day map right now
+    const [draggingBlock, setDraggingBlock] = useState(false);
     const blockPush = useRef<number | undefined>(undefined);
     const blockTimesRef = useRef(blockTimes);
     blockTimesRef.current = blockTimes;
@@ -1899,6 +1911,15 @@ export function TodayView({
         try { localStorage.setItem(HABITS_KEY, JSON.stringify(habits)); } catch { /* quota */ }
     }, [habits]);
 
+    /** Write the schedule to storage NOW, not on the next effect. The widget
+        bridge reads it straight back out of localStorage, so anything that
+        pushes to the widget has to persist first — otherwise the home screen
+        gets the copy from one edit ago, every time. */
+    const persistBlockTimes = (v: BlockTimes) => {
+        const doc: BlockTimesDoc = { v, t: blockStamp.current };
+        try { localStorage.setItem(BLOCK_TIMES_KEY, JSON.stringify(doc)); } catch { /* quota */ }
+    };
+
     // ── Moved block times, shared across devices ──
     // One stamped preference blob, newest edit wins outright. The old rule kept
     // local keys over the server's, which meant a device holding an older copy
@@ -1916,6 +1937,11 @@ export function TodayView({
             blockStamp.current = Math.max(server.t, blockStamp.current);
             blockTimesRef.current = server.v;
             setBlockTimes(server.v);
+            // Hand the adopted schedule straight to the widget. Without this it
+            // waited on the next mark or fetch, and the home screen sat on this
+            // device's older copy after the other device had already moved on.
+            persistBlockTimes(server.v);
+            pushPlanToWidget(plan);
         }).catch(() => { /* offline, absent, or an older backend — local stands */ });
     };
     // On open, and again on every resume: a change made on the other device
@@ -1927,10 +1953,16 @@ export function TodayView({
         return () => document.removeEventListener('visibilitychange', onShow);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [todayStr]);
+    useEffect(() => { persistBlockTimes(blockTimes); }, [blockTimes]);
+
+    // The block times as of the last time nothing was in hand. The day map
+    // draws from the live map so the pill tracks the finger; everything that
+    // reads "which block is the day on" reads this instead, so a drag doesn't
+    // rewrite the hero card thirty times on its way across.
+    const [settledTimes, setSettledTimes] = useState<BlockTimes>(blockTimes);
     useEffect(() => {
-        const doc: BlockTimesDoc = { v: blockTimes, t: blockStamp.current };
-        try { localStorage.setItem(BLOCK_TIMES_KEY, JSON.stringify(doc)); } catch { /* quota */ }
-    }, [blockTimes]);
+        if (!draggingBlock) setSettledTimes(blockTimes);
+    }, [draggingBlock, blockTimes]);
 
     /** Move a block, or clear the move when `start` is null. Writes through to
         the backend; the reminder effect below picks the change up either way. */
@@ -1946,6 +1978,7 @@ export function TodayView({
         setBlockTimes(next);
         // The widget's wash follows the block that's on, so it needs the new
         // time now, not at the next fetch
+        persistBlockTimes(next);
         pushPlanToWidget(plan);
         // Dragging a block crosses a snap step every few pixels; the state and
         // localStorage keep up fine, but the sync goes out once the hand settles
@@ -2124,9 +2157,15 @@ export function TodayView({
     // is on — so they read it from the same place. Before this, the hero was
     // simply the first unchecked row, which at 3pm with the morning unfinished
     // showed Western Philosophy over an Art & Culture wash.
+    //
+    // Read from `settledTimes`, not the live map: a drag crosses a snap step
+    // every few pixels, and the card was re-picking its subject and rewriting
+    // its time under the finger the whole way across. The card is the answer,
+    // not the aiming — so it waits for the hand to let go. Taps still land
+    // immediately, since nothing is dragging then.
     const nowWall = new Date();
     const inPlay = today
-        ? activeBlock(slots, dateStr, nowWall.getHours() + nowWall.getMinutes() / 60, blockTimes)
+        ? activeBlock(slots, dateStr, nowWall.getHours() + nowWall.getMinutes() / 60, settledTimes)
         : null;
     const hero = inPlay?.slot ?? slots.find(s => !s.completed) ?? null;
     const laterToday = slots.filter(s => !s.completed && s !== hero);
@@ -2210,6 +2249,9 @@ export function TodayView({
     const awDone = awSlots.every(s => habits[`${awDate}_${s}`]);
 
     // ── Reminders 10 minutes before each block ──
+    // Keyed off settledTimes, not the live map: a drag crosses a snap step
+    // every few pixels, and each one was cancelling the whole notification
+    // pool and rescheduling it — dozens of times per drag.
     // Rescheduled whenever the plan, a mark, a moved time, or the recall count
     // changes, so a block finished early stops nagging and a block moved to 7pm
     // is announced at 6:50. Keyed on a signature of exactly that, since `plan`
@@ -2220,16 +2262,16 @@ export function TodayView({
             .filter(d => !d.archived && d.date >= todayStr)
             .slice(0, 4)
             .map(d => `${d.date}:${d.slots.map(s =>
-                `${s.name}${s.completed ? '+' : '-'}@${blockTimes[blockKey(d.date, s.name)] ?? ''}`).join(',')}`),
+                `${s.name}${s.completed ? '+' : '-'}@${settledTimes[blockKey(d.date, s.name)] ?? ''}`).join(',')}`),
         // The two blocks that aren't plan slots
-        `${NEWS_KEY}${newsDone ? '+' : '-'}@${blockTimes[blockKey(todayStr, NEWS_KEY)] ?? ''}`,
-        `${RECALL_KEY}:${dueRevs.length}@${blockTimes[blockKey(todayStr, RECALL_KEY)] ?? ''}`,
+        `${NEWS_KEY}${newsDone ? '+' : '-'}@${settledTimes[blockKey(todayStr, NEWS_KEY)] ?? ''}`,
+        `${RECALL_KEY}:${dueRevs.length}@${settledTimes[blockKey(todayStr, RECALL_KEY)] ?? ''}`,
         `catchup:${backlog.length}`,
     ].join('|');
     useEffect(() => {
         if (!settings.blockReminders) { cancelBlockReminders(); return; }
         scheduleBlockReminders(upcomingReminders({
-            plan, todayStr, nowMs: Date.now(), times: blockTimes,
+            plan, todayStr, nowMs: Date.now(), times: settledTimes,
             recallCount: dueRevs.length, newsDone, backlogCount: backlog.length,
         }));
         // plan and blockTimes are read through the signature, not depended on
@@ -2329,9 +2371,14 @@ export function TodayView({
                                 {/* Slot identity + the live state, then subject as the card's title */}
                                 <div className="flex items-start justify-between gap-3">
                                     <p className="mono-label text-white/80 pt-1">{hero.name}</p>
+                                    {/* Status chip. It reports, it doesn't shout: the subject
+                                        headline is the thing to read on this card, so the chip
+                                        stays small and the state rides on the dot — pulsing for
+                                        live, amber for a block whose hour has gone by — instead
+                                        of on a long "Due …" label. */}
                                     <span
-                                        className="flex items-center gap-2 rounded-full pl-3 pr-3.5 py-1.5 flex-shrink-0"
-                                        style={{ background: 'rgba(255,255,255,0.2)', border: '1px solid rgba(255,255,255,0.3)' }}
+                                        className="flex items-center gap-1.5 rounded-full pl-2 pr-2.5 py-1 flex-shrink-0"
+                                        style={{ background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.24)' }}
                                     >
                                         <span className="relative flex w-1.5 h-1.5">
                                             {/* The ripple means live — it only runs inside the
@@ -2344,12 +2391,14 @@ export function TodayView({
                                                     className="absolute inset-0 rounded-full bg-white"
                                                 />
                                             )}
-                                            <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                                            <span
+                                                className="w-1.5 h-1.5 rounded-full"
+                                                style={{ background: inPlay?.state === 'due' ? '#ffbe6b' : '#ffffff' }}
+                                            />
                                         </span>
-                                        <span className="text-[13px] leading-none text-white tabular-nums">
-                                            {!inPlay ? 'Now'
-                                                : inPlay.state === 'now' ? 'Now'
-                                                : inPlay.state === 'due' ? `Due ${hourLabel(inPlay.window.start)}`
+                                        <span className="text-[11px] leading-none text-white/95 tabular-nums">
+                                            {!inPlay || inPlay.state === 'now'
+                                                ? 'Now'
                                                 : hourLabel(inPlay.window.start)}
                                         </span>
                                     </span>
@@ -2450,6 +2499,8 @@ export function TodayView({
                             picked={timeTarget}
                             onPick={setTimeTarget}
                             onSetStart={(name, start) => setBlockStart(dateStr, name, start)}
+                            dragging={draggingBlock}
+                            onDragging={setDraggingBlock}
                         />
                     </section>
                 )}

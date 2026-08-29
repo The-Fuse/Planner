@@ -165,12 +165,18 @@ export function activeBlock(
         .sort((a, b) => a.window.start - b.window.start);
     if (!open.length) return null;
 
-    const inWindow = open.find(x => nowH >= x.window.start && nowH < x.window.end);
+    // Windows live in planner hours (6…26), so a block moved to 11:30pm runs to
+    // 25.5. The wall clock restarts at 0 though, so at 00:30 a raw 0.5 fell
+    // below every window and that still-running block read as "next 11:30pm".
+    // Anything before the 06:00 rollover belongs to the day that's ending.
+    const h = nowH < DAY_START ? nowH + 24 : nowH;
+
+    const inWindow = open.find(x => h >= x.window.start && h < x.window.end);
     if (inWindow) return { ...inWindow, state: 'now' };
     // Earliest debt first
-    const overdue = open.find(x => x.window.end <= nowH);
+    const overdue = open.find(x => x.window.end <= h);
     if (overdue) return { ...overdue, state: 'due' };
-    return { ...(open.find(x => x.window.start > nowH) ?? open[0]), state: 'next' };
+    return { ...(open.find(x => x.window.start > h) ?? open[0]), state: 'next' };
 }
 
 /** Local wall-clock Date for a decimal hour on a "YYYY-MM-DD" date */

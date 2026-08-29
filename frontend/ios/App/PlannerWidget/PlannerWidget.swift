@@ -120,13 +120,17 @@ func blockOnNow(slots: [APISlot], dateStr: String, nowH: Double, blockTimes: [St
     }
     guard !open.isEmpty else { return nil }
     open.sort { $0.window.start < $1.window.start }
-    if let current = open.first(where: { nowH >= $0.window.start && nowH < $0.window.end }) {
+    // Planner hours: a block moved to 11:30pm runs to 25.5, but the wall clock
+    // restarts at 0, so at 00:30 a raw 0.5 falls below every window. Anything
+    // before the 06:00 rollover belongs to the day that's ending.
+    let h = nowH < 6 ? nowH + 24 : nowH
+    if let current = open.first(where: { h >= $0.window.start && h < $0.window.end }) {
         return current.subject
     }
-    if let overdue = open.first(where: { $0.window.end <= nowH }) {   // earliest debt first
+    if let overdue = open.first(where: { $0.window.end <= h }) {   // earliest debt first
         return overdue.subject
     }
-    return (open.first { $0.window.start > nowH } ?? open[0]).subject
+    return (open.first { $0.window.start > h } ?? open[0]).subject
 }
 
 /// Divider that doubles as a progress bar — the filled span is today's
@@ -172,6 +176,18 @@ struct TaskRow: Identifiable {
     let title: String
     let pages: String?
     let completed: Bool
+    /// Planner hours — where this block sits on the day map (25.5 = 1:30am)
+    var start: Double = 0
+    var end: Double = 0
+}
+
+/// Two-letter subject code for the day map's pills, as in the app
+func codeOf(_ subject: String) -> String {
+    let initials = subject
+        .split(whereSeparator: { $0 == " " || $0 == "&" })
+        .compactMap { $0.first }
+    if initials.count >= 2 { return String(initials.prefix(2)).uppercased() }
+    return String(subject.prefix(2)).uppercased()
 }
 
 struct PlannerEntry: TimelineEntry {
@@ -188,17 +204,23 @@ struct PlannerEntry: TimelineEntry {
     var activeSubject: String? = nil
     /// Days cleared back-to-back on their own day
     var streak: Int = 0
+    /// Wall clock in planner hours, for the day map's now-line
+    var nowH: Double = 0
     var isError: Bool = false // fetch failed and no cache — not a rest day
 
     static let sample = PlannerEntry(
         date: .now, dayLabel: "WED · JUL 22",
         tasks: [
-            TaskRow(id: "1", subject: "Western Philosophy", title: "Immanuel Kant", pages: "330–347", completed: true),
-            TaskRow(id: "2", subject: "Ethics", title: "Moral Thinkers & Philosophers", pages: "108–117", completed: false),
+            // Real windows, or the gallery preview draws both pills collapsed
+            // at 6am with nothing between them
+            TaskRow(id: "1", subject: "Western Philosophy", title: "Immanuel Kant",
+                    pages: "330–347", completed: true, start: 8, end: 10),
+            TaskRow(id: "2", subject: "Ethics", title: "Moral Thinkers & Philosophers",
+                    pages: "108–117", completed: false, start: 15, end: 17),
         ],
         doneToday: 1, totalToday: 2, catchUp: 3, upcoming: 48,
         week: [.full, .partial, .none, .missed, .none, .future, .future], todayIndex: 2,
-        activeSubject: "Ethics", streak: 6
+        activeSubject: "Ethics", streak: 6, nowH: 9.5
     )
 
     static let unavailable = PlannerEntry(
@@ -260,9 +282,14 @@ extension PlannerEntry {
             : (today?.slots ?? [])
         let done = slots.filter { $0.completed }.count
 
-        let rows: [TaskRow] = slots.map { s in
+        let rows: [TaskRow] = slots.enumerated().map { idx, s in
             let d = digest(task: s.task)
-            return TaskRow(id: s.name, subject: s.subject, title: d.title, pages: d.pages, completed: s.completed)
+            let base = defaultWindow(s.name, idx)
+            let w: BlockWindow = blockTimes["\(todayStr)_\(s.name)"].map {
+                BlockWindow(start: $0, end: $0 + (base.end - base.start))
+            } ?? base
+            return TaskRow(id: s.name, subject: s.subject, title: d.title, pages: d.pages,
+                           completed: s.completed, start: w.start, end: w.end)
         }
 
         var catchUp = 0
@@ -327,9 +354,33 @@ extension PlannerEntry {
             week: week,
             todayIndex: weekday,
             activeSubject: blockOnNow(slots: slots, dateStr: todayStr, nowH: nowH, blockTimes: blockTimes),
-            streak: streak
+            streak: streak,
+            nowH: nowH < 6 ? nowH + 24 : nowH
         )
     }
+}
+
+/// Block times as the app stores them: a stamped document, or (from an older
+/// build) a bare map. The stamp is what lets the widget tell its handed-over
+/// copy from the server's — a block moved on the iPad reaches the phone's
+/// widget only through the server, and a block moved on *this* phone reaches
+/// it through the app group first.
+struct StampedTimes {
+    var v: [String: Double] = [:]
+    var t: Double = 0
+}
+
+private struct _StampedDoc: Decodable { let v: [String: Double]; let t: Double }
+
+func decodeBlockTimes(_ json: String?) -> StampedTimes {
+    guard let data = json?.data(using: .utf8) else { return StampedTimes() }
+    if let doc = try? JSONDecoder().decode(_StampedDoc.self, from: data) {
+        return StampedTimes(v: doc.v, t: doc.t)
+    }
+    if let bare = try? JSONDecoder().decode([String: Double].self, from: data) {
+        return StampedTimes(v: bare, t: 0)   // pre-stamp copies lose every tie
+    }
+    return StampedTimes()
 }
 
 // MARK: - Provider
@@ -373,20 +424,35 @@ struct Provider: TimelineProvider {
         let handedOverAt = shared?.double(forKey: "planJSONUpdated") ?? 0
         // Blocks the user moved for today, handed over the same way. Absent on
         // an older app build, in which case every block sits at its default.
-        let blockTimes: [String: Double] = shared?.string(forKey: "blockTimesJSON")
-            .flatMap { $0.data(using: .utf8) }
-            .flatMap { try? JSONDecoder().decode([String: Double].self, from: $0) } ?? [:]
+        let handedTimes = decodeBlockTimes(shared?.string(forKey: "blockTimesJSON"))
 
-        if let days = handedOver,
-           Date().timeIntervalSince1970 - handedOverAt < Self.handoverTTL {
-            completion(.build(from: days, blockTimes: blockTimes), true)
-            return
+        // The schedule is asked for on EVERY refresh, not only when the plan
+        // itself is stale. The handed-over copy is whatever *this* device's app
+        // last wrote; a block moved on the other device reaches this widget
+        // only through the server, so short-circuiting on a fresh handover left
+        // the two permanently out of step. It's a tiny request, and failure
+        // just falls back to the handover.
+        fetchServerTimes { serverTimes in
+            let times = (serverTimes.t > handedTimes.t ? serverTimes : handedTimes).v
+
+            if let days = handedOver,
+               Date().timeIntervalSince1970 - handedOverAt < Self.handoverTTL {
+                completion(.build(from: days, blockTimes: times), true)
+                return
+            }
+            self.refetch(handedOver: handedOver, shared: shared, times: times, completion: completion)
         }
+    }
+
+    private func refetch(handedOver: [APIDay]?,
+                         shared: UserDefaults?,
+                         times: [String: Double],
+                         completion: @escaping (PlannerEntry, Bool) -> Void) {
 
         // Handover is old or missing — refetch. Whatever snapshot exists is
         // still the safety net if the network (or a Render cold start) fails.
         guard let url = URL(string: "https://planner-936q.onrender.com/api/plan") else {
-            if let days = handedOver { completion(.build(from: days, blockTimes: blockTimes), false) }
+            if let days = handedOver { completion(.build(from: days, blockTimes: times), false) }
             else { completion(.unavailable, false) }
             return
         }
@@ -399,15 +465,30 @@ struct Provider: TimelineProvider {
                 // doesn't refetch on every timeline tick.
                 shared?.set(String(data: data, encoding: .utf8), forKey: "planJSON")
                 shared?.set(Date().timeIntervalSince1970, forKey: "planJSONUpdated")
-                completion(.build(from: days, blockTimes: blockTimes), true)
+                completion(.build(from: days, blockTimes: times), true)
             } else if let days = handedOver {
-                completion(.build(from: days, blockTimes: blockTimes), false)
+                completion(.build(from: days, blockTimes: times), false)
             } else if let cached = UserDefaults.standard.data(forKey: Self.cacheKey),
                       let days = try? JSONDecoder().decode([APIDay].self, from: cached) {
-                completion(.build(from: days, blockTimes: blockTimes), false)
+                completion(.build(from: days, blockTimes: times), false)
             } else {
                 completion(.unavailable, false)
             }
+        }.resume()
+    }
+
+    /// The schedule as the server has it. Failure is fine — the handed-over
+    /// copy stands, which is what the widget used before this existed.
+    private func fetchServerTimes(_ done: @escaping (StampedTimes) -> Void) {
+        guard let url = URL(string: "https://planner-936q.onrender.com/api/preferences/block_times") else {
+            done(StampedTimes()); return
+        }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 20
+        URLSession.shared.dataTask(with: req) { data, _, _ in
+            struct Pref: Decodable { let value: String? }
+            let pref = data.flatMap { try? JSONDecoder().decode(Pref.self, from: $0) }
+            done(decodeBlockTimes(pref?.value))
         }.resume()
     }
 }
@@ -416,17 +497,20 @@ struct Provider: TimelineProvider {
 
 struct HeaderRow: View {
     let entry: PlannerEntry
+    /// 1 on the iPhone tiles; the iPad-sized Day Map tile scales up, where
+    /// type set for a 155pt square reads as fine print on a 380pt one
+    var scale: CGFloat = 1
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             // Mono eyebrow, like the app's section labels
             Text(entry.dayLabel)
-                .font(.system(size: 8.5, weight: .medium, design: .monospaced))
-                .tracking(1.5)
+                .font(.system(size: 8.5 * scale, weight: .medium, design: .monospaced))
+                .tracking(1.5 * scale)
                 .foregroundStyle(.white.opacity(0.5))
             Spacer()
             if entry.totalToday > 0 {
                 Text("\(entry.doneToday)/\(entry.totalToday)")
-                    .font(pixelFont(13))
+                    .font(pixelFont(13 * scale))
                     .foregroundStyle(entry.doneToday == entry.totalToday ? primaryAccent : .white.opacity(0.9))
             }
         }
@@ -436,23 +520,24 @@ struct HeaderRow: View {
 struct TaskLine: View {
     let task: TaskRow
     var showPages = true
+    var scale: CGFloat = 1
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 7 * scale) {
             Circle()
                 .fill(subjectColor(task.subject).opacity(task.completed ? 0.35 : 0.95))
-                .frame(width: 5, height: 5)
+                .frame(width: 5 * scale, height: 5 * scale)
             Text(task.title)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 11.5 * scale, weight: .medium))
                 .foregroundStyle(.white.opacity(task.completed ? 0.35 : 0.88))
                 .strikethrough(task.completed, color: .white.opacity(0.3))
                 .lineLimit(1)
             Spacer(minLength: 4)
             if showPages, let pages = task.pages {
                 Text(pages)
-                    .font(pixelFont(9))
+                    .font(pixelFont(9 * scale))
                     .foregroundStyle(.white.opacity(task.completed ? 0.3 : 0.7))
-                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .padding(.horizontal, 6 * scale).padding(.vertical, 2 * scale)
                     .background(Capsule().fill(.white.opacity(task.completed ? 0.04 : 0.08)))
             }
         }
@@ -510,17 +595,18 @@ struct StatBlock: View {
     let label: String
     var accent: Color = .white
     var alignment: HorizontalAlignment = .leading
+    var scale: CGFloat = 1
 
     var body: some View {
-        VStack(alignment: alignment, spacing: 2.5) {
+        VStack(alignment: alignment, spacing: 2.5 * scale) {
             Text("\(value)")
-                .font(pixelFont(21))
+                .font(pixelFont(21 * scale))
                 .foregroundStyle(accent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(label)
-                .font(.system(size: 7, weight: .medium, design: .monospaced))
-                .tracking(1)
+                .font(.system(size: 7 * scale, weight: .medium, design: .monospaced))
+                .tracking(1 * scale)
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(.white.opacity(0.5))
@@ -533,25 +619,26 @@ struct StatBlock: View {
 struct StreakBlock: View {
     let streak: Int
     var alignment: HorizontalAlignment = .leading
+    var scale: CGFloat = 1
 
     var body: some View {
-        VStack(alignment: alignment, spacing: 2.5) {
-            HStack(spacing: 2) {
+        VStack(alignment: alignment, spacing: 2.5 * scale) {
+            HStack(spacing: 2 * scale) {
                 Image(systemName: "flame.fill")
-                    .font(.system(size: 13))
+                    .font(.system(size: 13 * scale))
                     .foregroundStyle(
                         LinearGradient(colors: [Color(hex: 0xFFC489), Color(hex: 0xFF6A2C)],
                                        startPoint: .top, endPoint: .bottom)
                     )
                 Text("\(streak)")
-                    .font(pixelFont(21))
+                    .font(pixelFont(21 * scale))
                     .foregroundStyle(Color(hex: 0xFFD7B0))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
             Text("STREAK")
-                .font(.system(size: 7, weight: .medium, design: .monospaced))
-                .tracking(1)
+                .font(.system(size: 7 * scale, weight: .medium, design: .monospaced))
+                .tracking(1 * scale)
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(.white.opacity(0.5))
@@ -562,6 +649,181 @@ struct StreakBlock: View {
 struct Hairline: View {
     var body: some View {
         Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
+    }
+}
+
+
+/// The app's day map, at widget scale: 6am → midnight, subject-coloured pills
+/// at their real windows, a lime line at the current minute. Same reading as
+/// the phone's Day map card, so the home screen and the app agree.
+struct DayMapStrip: View {
+    let tasks: [TaskRow]
+    let nowH: Double
+    var height: CGFloat = 22
+    var scale: CGFloat = 1
+
+    private let start = 6.0
+    private let end = 24.0
+    private let ticks: [Double] = [6, 10, 14, 18, 24]
+
+    private func label(_ h: Double) -> String {
+        let h24 = Int(h) % 24
+        let h12 = h24 % 12 == 0 ? 12 : h24 % 12
+        return "\(h12)\(h24 >= 12 ? "pm" : "am")"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            GeometryReader { geo in
+                let w = geo.size.width
+                let x = { (h: Double) in CGFloat((min(max(h, self.start), self.end) - self.start) / (self.end - self.start)) * w }
+                ZStack(alignment: .topLeading) {
+                    // hour labels
+                    ForEach(ticks, id: \.self) { h in
+                        Text(label(h))
+                            .font(.system(size: 8 * scale, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.white.opacity(h == ticks.first || h == ticks.last ? 0.55 : 0.35))
+                            .fixedSize()
+                            // the last label hangs off the right edge otherwise
+                            .offset(x: min(max(x(h) - (h == ticks.first ? 0 : 11 * scale), 0), w - 26 * scale))
+                    }
+                }
+            }
+            .frame(height: 10 * scale)
+
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                let x = { (v: Double) in CGFloat((min(max(v, self.start), self.end) - self.start) / (self.end - self.start)) * w }
+                ZStack(alignment: .topLeading) {
+                    Rectangle().fill(.white.opacity(0.07))
+                        .frame(width: w, height: 1)
+                        .offset(y: h / 2)
+                    ForEach(ticks, id: \.self) { t in
+                        Rectangle().fill(.white.opacity(0.05))
+                            .frame(width: 1, height: h)
+                            .offset(x: min(x(t), w - 1))
+                    }
+                    ForEach(tasks) { t in
+                        // A pill near midnight has little width left inside the
+                        // map, so its left edge is pulled back by its own width
+                        let pw = max(x(t.end) - x(t.start) - 2, 18)
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(subjectColor(t.subject))
+                            .frame(width: pw, height: h)
+                            .overlay(
+                                Group {
+                                    if t.completed {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 9 * scale, weight: .bold))
+                                            .foregroundStyle(Color(hex: 0x111426))
+                                    } else if pw >= 26 {
+                                        Text(codeOf(t.subject))
+                                            .font(.system(size: 9 * scale, weight: .semibold))
+                                            .foregroundStyle(Color(hex: 0x111426))
+                                    }
+                                }
+                            )
+                            .opacity(t.completed ? 0.4 : 1)
+                            .offset(x: min(x(t.start), w - pw))
+                    }
+                    if nowH >= start && nowH <= end {
+                        // A dashed rule, drawn as a gradient rather than a
+                        // stroked border — same call as the web map
+                        Rectangle()
+                            .fill(LinearGradient(
+                                stops: (0..<8).map { i in
+                                    Gradient.Stop(color: i % 2 == 0 ? nowAccent : .clear,
+                                                  location: Double(i) / 8)
+                                },
+                                startPoint: .top, endPoint: .bottom))
+                            .frame(width: 1.5, height: h + 6)
+                            .offset(x: min(max(x(nowH) - 0.75, 0), w - 1.5), y: -3)
+                        Circle().fill(nowAccent)
+                            .frame(width: 5, height: 5)
+                            .offset(x: min(max(x(nowH) - 2.5, 0), w - 5), y: -6)
+                    }
+                }
+            }
+            .frame(height: height)
+        }
+    }
+}
+
+/// The Day Map widget's view: the whole day at once — the map, every block,
+/// and the week. Roomy enough for what the small and medium tiles leave out,
+/// which is what makes it worth its own tile on an iPad home screen.
+struct DayMapView: View {
+    let entry: PlannerEntry
+    /// systemExtraLarge is twice as wide; it can hold more of the list
+    var taskLimit = 5
+    /// The medium tile is a third the height — the map earns its space there,
+    /// the week strip doesn't
+    var compact = false
+    /// One factor for the whole tile. The iPhone sizes were drawn for a 155pt
+    /// square and read as fine print at 380pt — but a straight 1.35 overshot
+    /// the other way. Just enough to be comfortable, with the spacing moved
+    /// with it so the tile doesn't get crowded as the type grows.
+    var scale: CGFloat = 1.18
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HeaderRow(entry: entry, scale: scale)
+            if entry.totalToday > 0 {
+                ProgressHairline(done: entry.doneToday, total: entry.totalToday)
+                    .padding(.top, 7)
+            }
+
+            if !entry.tasks.isEmpty {
+                Text("DAY MAP")
+                    .font(.system(size: 8 * scale, weight: .medium, design: .monospaced))
+                    .tracking(1.4 * scale)
+                    .foregroundStyle(.white.opacity(0.45))
+                    .padding(.top, compact ? 9 : 15)
+                DayMapStrip(tasks: entry.tasks, nowH: entry.nowH,
+                            height: (compact ? 18 : 23) * scale, scale: scale)
+                    .padding(.top, 8)
+            }
+
+            Spacer(minLength: 10)
+
+            if entry.tasks.isEmpty {
+                Text(entry.isError ? "Loading plan — retrying shortly…" : "Rest day — nothing scheduled")
+                    .font(.system(size: 12 * scale, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.6))
+                Spacer(minLength: 10)
+            } else {
+                VStack(alignment: .leading, spacing: 8.5 * scale) {
+                    ForEach(entry.tasks.prefix(taskLimit)) { t in
+                        TaskLine(task: t, scale: scale)
+                    }
+                    if entry.tasks.count > taskLimit {
+                        Text("+\(entry.tasks.count - taskLimit) more")
+                            .font(.system(size: 9 * scale, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.35))
+                            .padding(.leading, 12)
+                    }
+                }
+                Spacer(minLength: 10)
+            }
+
+            Hairline().padding(.bottom, 9)
+            HStack(alignment: .center, spacing: 17 * scale) {
+                if entry.catchUp > 0 {
+                    StatBlock(value: entry.catchUp, label: "CATCH UP", accent: catchUpAccent, scale: scale)
+                }
+                if entry.streak > 0 {
+                    StreakBlock(streak: entry.streak, scale: scale)
+                }
+                StatBlock(value: entry.upcoming, label: "UPCOMING", scale: scale)
+                Spacer(minLength: 6)
+                if !compact {
+                    WeekStrip(week: entry.week, todayIndex: entry.todayIndex)
+                        .fixedSize()
+                        .layoutPriority(1)
+                }
+            }
+        }
     }
 }
 
@@ -665,12 +927,13 @@ struct PlannerWidgetView: View {
         Group {
             switch family {
             case .systemMedium: MediumView(entry: entry)
-            default: SmallView(entry: entry)
+            default:            SmallView(entry: entry)
             }
         }
         .containerBackground(for: .widget) { WashBackground(subject: entry.activeSubject) }
     }
 }
+
 
 // MARK: - Widget
 
@@ -685,10 +948,42 @@ struct PlannerWidget: Widget {
     }
 }
 
+/// A second tile, for the iPad-sized slots: the day drawn as a calendar,
+/// with the same tasks and stats underneath. Separate from "Today's Plan" so
+/// both can sit on a home screen at once, at their own sizes.
+struct DayMapWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "PlannerDayMapWidget", provider: Provider()) { entry in
+            DayMapWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Day Map")
+        .description("The day laid out on a timeline — blocks at their real hours, with a live now-line.")
+        .supportedFamilies([.systemMedium, .systemLarge, .systemExtraLarge])
+    }
+}
+
+struct DayMapWidgetView: View {
+    @Environment(\.widgetFamily) var family
+    let entry: PlannerEntry
+
+    var body: some View {
+        Group {
+            switch family {
+            // Twice the width — room for more of the list
+            case .systemExtraLarge: DayMapView(entry: entry, taskLimit: 8, scale: 1.28)
+            case .systemMedium:     DayMapView(entry: entry, taskLimit: 2, compact: true, scale: 1.02)
+            default:                DayMapView(entry: entry, scale: 1.18)
+            }
+        }
+        .containerBackground(for: .widget) { WashBackground(subject: entry.activeSubject) }
+    }
+}
+
 @main
 struct PlannerWidgetBundle: WidgetBundle {
     var body: some Widget {
         PlannerWidget()
+        DayMapWidget()
         PomodoroLiveActivity()
     }
 }
