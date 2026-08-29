@@ -25,6 +25,13 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         if let blockTimes = call.getString("blockTimes") {
             shared?.set(blockTimes, forKey: "blockTimesJSON")
         }
+        // The newspaper mark and the due-recall count. Neither is in the plan
+        // — one is a habit mark, the other comes from the spaced-repetition
+        // engine — so the widget can only draw those two pills if we hand
+        // them over explicitly.
+        if let extras = call.getString("dayExtras") {
+            shared?.set(extras, forKey: "dayExtrasJSON")
+        }
         if #available(iOS 14.0, *) {
             WidgetCenter.shared.reloadAllTimelines()
         }

@@ -99,6 +99,25 @@ export function pruneBlockTimes(times: BlockTimes, todayStr: string): BlockTimes
     return out;
 }
 
+/** Today's newspaper mark and due-recall count. Neither lives in the plan —
+    the paper is a habit mark and the count comes from the SM-2 engine — so the
+    widget can only learn them if the app leaves them somewhere shared. */
+export const DAY_EXTRAS_KEY = 'planner-day-extras-v1';
+
+export interface DayExtras {
+    date: string;
+    newsDone: boolean;
+    recallCount: number;
+}
+
+export function loadDayExtras(): DayExtras | null {
+    try {
+        const raw = JSON.parse(localStorage.getItem(DAY_EXTRAS_KEY) || 'null');
+        if (!raw || typeof raw !== 'object' || typeof raw.date !== 'string') return null;
+        return { date: raw.date, newsDone: !!raw.newsDone, recallCount: Number(raw.recallCount) || 0 };
+    } catch { return null; }
+}
+
 /** Blocks moved off their default window, as stored on this device */
 export const BLOCK_TIMES_KEY = 'planner-block-times-v1';
 

@@ -179,6 +179,8 @@ struct TaskRow: Identifiable {
     /// Planner hours — where this block sits on the day map (25.5 = 1:30am)
     var start: Double = 0
     var end: Double = 0
+    /// Sitting somewhere other than its default window
+    var moved: Bool = false
 }
 
 /// Two-letter subject code for the day map's pills, as in the app
@@ -206,6 +208,13 @@ struct PlannerEntry: TimelineEntry {
     var streak: Int = 0
     /// Wall clock in planner hours, for the day map's now-line
     var nowH: Double = 0
+    /// The two pills that aren't plan slots. Handed over by the app, since the
+    /// paper is a habit mark and the recall count comes from the SM-2 engine —
+    /// the widget can derive neither from the plan.
+    var newsDone: Bool = false
+    var newsWindow = BlockWindow(start: 7, end: 8)
+    var recallCount: Int = 0
+    var recallWindow = BlockWindow(start: 15, end: 16)
     var isError: Bool = false // fetch failed and no cache — not a rest day
 
     static let sample = PlannerEntry(
@@ -220,7 +229,8 @@ struct PlannerEntry: TimelineEntry {
         ],
         doneToday: 1, totalToday: 2, catchUp: 3, upcoming: 48,
         week: [.full, .partial, .none, .missed, .none, .future, .future], todayIndex: 2,
-        activeSubject: "Ethics", streak: 6, nowH: 9.5
+        activeSubject: "Ethics", streak: 6, nowH: 9.5,
+        newsDone: true, recallCount: 4
     )
 
     static let unavailable = PlannerEntry(
@@ -267,7 +277,8 @@ private func digest(task: String) -> (title: String, pages: String?) {
 }
 
 extension PlannerEntry {
-    static func build(from days: [APIDay], blockTimes: [String: Double] = [:]) -> PlannerEntry {
+    static func build(from days: [APIDay], blockTimes: [String: Double] = [:],
+                      extras: DayExtras = DayExtras()) -> PlannerEntry {
         let now = Date()
         // The planner day rolls over at 06:00, matching the app — before dawn
         // the widget keeps showing the previous day's plan.
@@ -289,7 +300,8 @@ extension PlannerEntry {
                 BlockWindow(start: $0, end: $0 + (base.end - base.start))
             } ?? base
             return TaskRow(id: s.name, subject: s.subject, title: d.title, pages: d.pages,
-                           completed: s.completed, start: w.start, end: w.end)
+                           completed: s.completed, start: w.start, end: w.end,
+                           moved: w.start != base.start)
         }
 
         var catchUp = 0
@@ -335,6 +347,12 @@ extension PlannerEntry {
             if full { streak += 1 } else { break }
         }
 
+        // The two non-slot blocks honour a hand-picked time like any other
+        func moved(_ name: String, _ base: BlockWindow) -> BlockWindow {
+            guard let m = blockTimes["\(todayStr)_\(name)"] else { return base }
+            return BlockWindow(start: m, end: m + (base.end - base.start))
+        }
+
         // Wall clock, not planNow: block windows are real appointments, and the
         // 06:00 rollover only decides which date they belong to
         let wallCal = Calendar(identifier: .gregorian)
@@ -355,7 +373,12 @@ extension PlannerEntry {
             todayIndex: weekday,
             activeSubject: blockOnNow(slots: slots, dateStr: todayStr, nowH: nowH, blockTimes: blockTimes),
             streak: streak,
-            nowH: nowH < 6 ? nowH + 24 : nowH
+            nowH: nowH < 6 ? nowH + 24 : nowH,
+            // Stale extras from an earlier day say nothing about this one
+            newsDone: extras.date == todayStr ? (extras.newsDone ?? false) : false,
+            newsWindow: moved("Newspaper", BlockWindow(start: 7, end: 8)),
+            recallCount: extras.date == todayStr ? (extras.recallCount ?? 0) : 0,
+            recallWindow: moved("Recall", BlockWindow(start: 15, end: 16))
         )
     }
 }
@@ -365,6 +388,12 @@ extension PlannerEntry {
 /// copy from the server's — a block moved on the iPad reaches the phone's
 /// widget only through the server, and a block moved on *this* phone reaches
 /// it through the app group first.
+struct DayExtras: Decodable {
+    var date: String?
+    var newsDone: Bool?
+    var recallCount: Int?
+}
+
 struct StampedTimes {
     var v: [String: Double] = [:]
     var t: Double = 0
@@ -425,6 +454,9 @@ struct Provider: TimelineProvider {
         // Blocks the user moved for today, handed over the same way. Absent on
         // an older app build, in which case every block sits at its default.
         let handedTimes = decodeBlockTimes(shared?.string(forKey: "blockTimesJSON"))
+        let handedExtras: DayExtras = shared?.string(forKey: "dayExtrasJSON")
+            .flatMap { $0.data(using: .utf8) }
+            .flatMap { try? JSONDecoder().decode(DayExtras.self, from: $0) } ?? DayExtras()
 
         // The schedule is asked for on EVERY refresh, not only when the plan
         // itself is stale. The handed-over copy is whatever *this* device's app
@@ -432,27 +464,33 @@ struct Provider: TimelineProvider {
         // only through the server, so short-circuiting on a fresh handover left
         // the two permanently out of step. It's a tiny request, and failure
         // just falls back to the handover.
-        fetchServerTimes { serverTimes in
+        fetchShared { serverTimes, serverExtras in
             let times = (serverTimes.t > handedTimes.t ? serverTimes : handedTimes).v
+            // The server's copy is whichever device last looked at the day;
+            // the handed-over one is this device's. Either is only usable if
+            // it's actually about today.
+            let extras = serverExtras.date != nil ? serverExtras : handedExtras
 
             if let days = handedOver,
                Date().timeIntervalSince1970 - handedOverAt < Self.handoverTTL {
-                completion(.build(from: days, blockTimes: times), true)
+                completion(.build(from: days, blockTimes: times, extras: extras), true)
                 return
             }
-            self.refetch(handedOver: handedOver, shared: shared, times: times, completion: completion)
+            self.refetch(handedOver: handedOver, shared: shared, times: times,
+                         extras: extras, completion: completion)
         }
     }
 
     private func refetch(handedOver: [APIDay]?,
                          shared: UserDefaults?,
                          times: [String: Double],
+                         extras: DayExtras,
                          completion: @escaping (PlannerEntry, Bool) -> Void) {
 
         // Handover is old or missing — refetch. Whatever snapshot exists is
         // still the safety net if the network (or a Render cold start) fails.
         guard let url = URL(string: "https://planner-936q.onrender.com/api/plan") else {
-            if let days = handedOver { completion(.build(from: days, blockTimes: times), false) }
+            if let days = handedOver { completion(.build(from: days, blockTimes: times, extras: extras), false) }
             else { completion(.unavailable, false) }
             return
         }
@@ -465,30 +503,48 @@ struct Provider: TimelineProvider {
                 // doesn't refetch on every timeline tick.
                 shared?.set(String(data: data, encoding: .utf8), forKey: "planJSON")
                 shared?.set(Date().timeIntervalSince1970, forKey: "planJSONUpdated")
-                completion(.build(from: days, blockTimes: times), true)
+                completion(.build(from: days, blockTimes: times, extras: extras), true)
             } else if let days = handedOver {
-                completion(.build(from: days, blockTimes: times), false)
+                completion(.build(from: days, blockTimes: times, extras: extras), false)
             } else if let cached = UserDefaults.standard.data(forKey: Self.cacheKey),
                       let days = try? JSONDecoder().decode([APIDay].self, from: cached) {
-                completion(.build(from: days, blockTimes: times), false)
+                completion(.build(from: days, blockTimes: times, extras: extras), false)
             } else {
                 completion(.unavailable, false)
             }
         }.resume()
     }
 
-    /// The schedule as the server has it. Failure is fine — the handed-over
-    /// copy stands, which is what the widget used before this existed.
-    private func fetchServerTimes(_ done: @escaping (StampedTimes) -> Void) {
-        guard let url = URL(string: "https://planner-936q.onrender.com/api/preferences/block_times") else {
-            done(StampedTimes()); return
+    /// The schedule and the day's extras as the server has them — the only
+    /// route by which the OTHER device's edits reach this widget. Failure is
+    /// fine: the handed-over copies stand, as they did before this existed.
+    private func fetchShared(_ done: @escaping (StampedTimes, DayExtras) -> Void) {
+        let group = DispatchGroup()
+        var times = StampedTimes()
+        var extras = DayExtras()
+
+        group.enter()
+        pref("block_times") { value in
+            times = decodeBlockTimes(value); group.leave()
+        }
+        group.enter()
+        pref("day_extras") { value in
+            extras = value.flatMap { $0.data(using: .utf8) }
+                .flatMap { try? JSONDecoder().decode(DayExtras.self, from: $0) } ?? DayExtras()
+            group.leave()
+        }
+        group.notify(queue: .main) { done(times, extras) }
+    }
+
+    private func pref(_ key: String, _ done: @escaping (String?) -> Void) {
+        guard let url = URL(string: "https://planner-936q.onrender.com/api/preferences/\(key)") else {
+            done(nil); return
         }
         var req = URLRequest(url: url)
         req.timeoutInterval = 20
         URLSession.shared.dataTask(with: req) { data, _, _ in
             struct Pref: Decodable { let value: String? }
-            let pref = data.flatMap { try? JSONDecoder().decode(Pref.self, from: $0) }
-            done(decodeBlockTimes(pref?.value))
+            done(data.flatMap { try? JSONDecoder().decode(Pref.self, from: $0) }?.value)
         }.resume()
     }
 }
@@ -657,10 +713,21 @@ struct Hairline: View {
 /// at their real windows, a lime line at the current minute. Same reading as
 /// the phone's Day map card, so the home screen and the app agree.
 struct DayMapStrip: View {
-    let tasks: [TaskRow]
-    let nowH: Double
+    let entry: PlannerEntry
     var height: CGFloat = 22
     var scale: CGFloat = 1
+
+    private var tasks: [TaskRow] { entry.tasks }
+    private var nowH: Double { entry.nowH }
+
+    /// The app's hatched newspaper fill — diagonal isn't worth a shader here,
+    /// so it's the same alternating stripe read vertically
+    private var hatch: LinearGradient {
+        LinearGradient(stops: (0..<10).map { i in
+            Gradient.Stop(color: .white.opacity(i % 2 == 0 ? 0.16 : 0.05),
+                          location: Double(i) / 10)
+        }, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
 
     private let start = 6.0
     private let end = 24.0
@@ -704,6 +771,37 @@ struct DayMapStrip: View {
                             .frame(width: 1, height: h)
                             .offset(x: min(x(t), w - 1))
                     }
+                    // Newspaper — hatched, like the app's
+                    let nw = max(x(entry.newsWindow.end) - x(entry.newsWindow.start) - 2, 18)
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(hatch)
+                        .frame(width: nw, height: h)
+                        .overlay(
+                            Group {
+                                if entry.newsDone {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 9 * scale, weight: .bold))
+                                        .foregroundStyle(.white.opacity(0.85))
+                                }
+                            }
+                        )
+                        .opacity(entry.newsDone ? 0.4 : 1)
+                        .offset(x: min(x(entry.newsWindow.start), w - nw))
+
+                    // Recall — a quiet pill, holding its place even when
+                    // nothing is due, exactly as the app draws it
+                    let rw = max(x(entry.recallWindow.end) - x(entry.recallWindow.start) - 2, 18)
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(.white.opacity(0.09))
+                        .frame(width: rw, height: h)
+                        .overlay(
+                            Text(entry.recallCount > 0 ? "R\(entry.recallCount)" : "R")
+                                .font(.system(size: 9 * scale, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.8))
+                        )
+                        .opacity(entry.recallCount > 0 ? 1 : 0.4)
+                        .offset(x: min(x(entry.recallWindow.start), w - rw))
+
                     ForEach(tasks) { t in
                         // A pill near midnight has little width left inside the
                         // map, so its left edge is pulled back by its own width
@@ -723,6 +821,12 @@ struct DayMapStrip: View {
                                             .foregroundStyle(Color(hex: 0x111426))
                                     }
                                 }
+                            )
+                            .overlay(
+                                // Deliberately placed, not mis-drawn — the
+                                // app marks a moved block the same way
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .strokeBorder(nowAccent, lineWidth: t.moved ? 1.5 : 0)
                             )
                             .opacity(t.completed ? 0.4 : 1)
                             .offset(x: min(x(t.start), w - pw))
@@ -780,8 +884,7 @@ struct DayMapView: View {
                     .tracking(1.4 * scale)
                     .foregroundStyle(.white.opacity(0.45))
                     .padding(.top, compact ? 9 : 15)
-                DayMapStrip(tasks: entry.tasks, nowH: entry.nowH,
-                            height: (compact ? 18 : 23) * scale, scale: scale)
+                DayMapStrip(entry: entry, height: (compact ? 18 : 23) * scale, scale: scale)
                     .padding(.top, 8)
             }
 

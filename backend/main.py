@@ -28,7 +28,12 @@ app = FastAPI()
 # agree on when today's reading actually happens.
 # ("ntfy_topic" lived here until the morning brief became a local notification
 # the app schedules itself — see notify.ts / schedule.ts.)
-ALLOWED_PREF_KEYS = {"theme", "block_times"}
+# "day_extras" is {date, newsDone, recallCount}: the newspaper mark and the
+# due-recall count, so the home-screen widget can draw those two blocks on any
+# device. Both derive from data that already syncs (habit marks, reviews,
+# confidence) — but the count is computed by the SM-2 engine in the app, so the
+# app publishes its answer rather than the widget recomputing it.
+ALLOWED_PREF_KEYS = {"theme", "block_times", "day_extras"}
 
 class PreferenceInput(BaseModel):
     key: str

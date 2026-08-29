@@ -1,11 +1,11 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { DayPlan } from './interfaces';
 import { localToday } from './day';
-import { loadBlockTimesDoc } from './schedule';
+import { loadBlockTimesDoc, loadDayExtras } from './schedule';
 
 // Native-only bridge: hands the fetched plan to the home-screen widget
 const WidgetBridge = registerPlugin<{
-    setPlan(opts: { json: string; blockTimes?: string }): Promise<void>;
+    setPlan(opts: { json: string; blockTimes?: string; dayExtras?: string }): Promise<void>;
 }>('WidgetBridge');
 
 /** Hand the plan to the home-screen widget. The widget only ever shows pending
@@ -17,6 +17,10 @@ const WidgetBridge = registerPlugin<{
     never lags behind the app. */
 export function pushPlanToWidget(plan: DayPlan[]) {
     if (!Capacitor.isNativePlatform()) return;
+    // Never hand over an empty plan. Callers fire on mount too, before the
+    // fetch has resolved, and writing [] to the app group blanks the widget
+    // to "Rest day" until the next real push.
+    if (!plan.length) return;
     const widgetPlan = plan.map(d =>
         d.archived ? { ...d, slots: d.slots.filter(s => s.completed) } : d);
     WidgetBridge.setPlan({
@@ -24,5 +28,7 @@ export function pushPlanToWidget(plan: DayPlan[]) {
         // The stamped document, not the bare map: the widget compares this
         // stamp against the server's to decide which copy is newer.
         blockTimes: JSON.stringify(loadBlockTimesDoc(localToday())),
+        // The newspaper and recall pills — the widget can't derive either
+        dayExtras: JSON.stringify(loadDayExtras() ?? {}),
     }).catch(() => { /* widget bridge unavailable */ });
 }

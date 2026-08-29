@@ -20,7 +20,7 @@ import { StreakFlame } from './StreakFlame';
 import { pushPlanToWidget } from '../widget';
 import {
     DAY_START, DAY_END, WINDOWS, LEAD_MIN, SNAP_MIN, EARLIEST_START, LATEST_START,
-    NEWS_KEY, RECALL_KEY, Window, BlockTimes, BlockTimesDoc, BLOCK_TIMES_KEY,
+    NEWS_KEY, RECALL_KEY, Window, BlockTimes, BlockTimesDoc, BLOCK_TIMES_KEY, DAY_EXTRAS_KEY,
     blockKey, loadBlockTimesDoc, asBlockTimesDoc, activeBlock,
     movedWindow, windowForSlot, hourLabel, atHour,
     pruneBlockTimes, upcomingReminders,
@@ -2247,6 +2247,24 @@ export function TodayView({
     const awDate = `habit_${isoWeek}`;
     const awSlots = ['aw1', 'aw2', 'aw3', 'essay'];
     const awDone = awSlots.every(s => habits[`${awDate}_${s}`]);
+
+    // The newspaper mark and the recall count, mirrored where the widget can
+    // reach them: neither is in the plan, so without this the widget's day map
+    // is missing two of its pills.
+    useEffect(() => {
+        const extras = { date: todayStr, newsDone, recallCount: dueRevs.length };
+        try { localStorage.setItem(DAY_EXTRAS_KEY, JSON.stringify(extras)); } catch { /* quota */ }
+        pushPlanToWidget(plan);
+        // ...and to the server, so the OTHER device's widget can draw them too.
+        // The app-group copy only ever reaches the widget sitting next to it;
+        // tick the paper on the iPad and the phone's widget would stay stale
+        // until the phone's app happened to run. Skipped until the plan has
+        // loaded, or a cold start publishes a recall count of 0.
+        if (!plan.length) return;
+        axios.post(`${API}/api/preferences`, { key: 'day_extras', value: JSON.stringify(extras) })
+            .catch(() => { /* offline, or a backend without the key yet */ });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [todayStr, newsDone, dueRevs.length, plan.length]);
 
     // ── Reminders 10 minutes before each block ──
     // Keyed off settledTimes, not the live map: a drag crosses a snap step
