@@ -100,10 +100,12 @@ func defaultWindow(_ name: String, _ idx: Int) -> BlockWindow {
     return order[min(idx, order.count - 1)]
 }
 
-/// Which block the day is on: the one whose window holds this minute, else the
-/// next still to come, else the earliest one left behind. Completed blocks are
-/// skipped, so finishing early hands the day over to what's next. nil once
-/// everything is done — the widget rests on violet, like the app.
+/// Which block the day is on: the one whose window holds this minute, then
+/// anything **overdue**, then what's still to come. Completed blocks are
+/// skipped, so finishing early hands the day over to what's next — but an
+/// unfinished 8am block keeps the day until it's done rather than the widget
+/// jumping to tonight's subject at 10am. Mirrors activeBlock() in schedule.ts.
+/// nil once everything is done — the widget rests on violet, like the app.
 func blockOnNow(slots: [APISlot], dateStr: String, nowH: Double, blockTimes: [String: Double]) -> String? {
     var open: [(subject: String, window: BlockWindow)] = []
     for (idx, slot) in slots.enumerated() where !slot.completed {
@@ -118,8 +120,13 @@ func blockOnNow(slots: [APISlot], dateStr: String, nowH: Double, blockTimes: [St
     }
     guard !open.isEmpty else { return nil }
     open.sort { $0.window.start < $1.window.start }
-    let current = open.first { nowH >= $0.window.start && nowH < $0.window.end }
-    return (current ?? open.first { $0.window.start > nowH } ?? open[0]).subject
+    if let current = open.first(where: { nowH >= $0.window.start && nowH < $0.window.end }) {
+        return current.subject
+    }
+    if let overdue = open.first(where: { $0.window.end <= nowH }) {   // earliest debt first
+        return overdue.subject
+    }
+    return (open.first { $0.window.start > nowH } ?? open[0]).subject
 }
 
 /// Divider that doubles as a progress bar — the filled span is today's

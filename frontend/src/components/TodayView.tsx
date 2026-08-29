@@ -20,7 +20,8 @@ import { StreakFlame } from './StreakFlame';
 import { pushPlanToWidget } from '../widget';
 import {
     DAY_START, DAY_END, WINDOWS, LEAD_MIN, SNAP_MIN, EARLIEST_START, LATEST_START,
-    NEWS_KEY, RECALL_KEY, Window, BlockTimes, BLOCK_TIMES_KEY, blockKey, loadBlockTimes,
+    NEWS_KEY, RECALL_KEY, Window, BlockTimes, BlockTimesDoc, BLOCK_TIMES_KEY,
+    blockKey, loadBlockTimesDoc, asBlockTimesDoc, activeBlock,
     movedWindow, windowForSlot, hourLabel, atHour,
     pruneBlockTimes, upcomingReminders,
 } from '../schedule';
@@ -168,7 +169,7 @@ function loadHabits(): Record<string, boolean> {
 
 /** Blocks moved off their default window, keyed "YYYY-MM-DD_SlotName".
     Shared with App.tsx, which reads the same store to tint the page wash. */
-const readBlockTimes = () => loadBlockTimes(localToday());
+const readBlockTimes = () => loadBlockTimesDoc(localToday());
 
 /** ISO-8601 week id, e.g. "2026-W30" — Monday-first, week 1 holds the year's first Thursday */
 function isoWeekId(d: Date): string {
@@ -1827,7 +1828,9 @@ export function TodayView({
     const [habits, setHabits] = useState<Record<string, boolean>>(loadHabits);
     const [habitBusy, setHabitBusy] = useState<Set<string>>(new Set());
     // Blocks moved off their default window, and the sheet that moves them
-    const [blockTimes, setBlockTimes] = useState<BlockTimes>(readBlockTimes);
+    const [blockTimes, setBlockTimes] = useState<BlockTimes>(() => readBlockTimes().v);
+    /** When this device's copy was last edited — the tiebreak against the server */
+    const blockStamp = useRef(readBlockTimes().t);
     const [timeTarget, setTimeTarget] = useState<PickTarget | null>(null);
     const blockPush = useRef<number | undefined>(undefined);
     const blockTimesRef = useRef(blockTimes);
@@ -1896,18 +1899,37 @@ export function TodayView({
         try { localStorage.setItem(HABITS_KEY, JSON.stringify(habits)); } catch { /* quota */ }
     }, [habits]);
 
-    // Moved block times: one preference blob, so the phone and the iPad agree.
-    // Local edits are the ones being made right now, so they win the merge; the
-    // server only fills in keys this device hasn't heard of.
-    useEffect(() => {
+    // ── Moved block times, shared across devices ──
+    // One stamped preference blob, newest edit wins outright. The old rule kept
+    // local keys over the server's, which meant a device holding an older copy
+    // pushed it straight back over the newer one on its next write.
+    const pullBlockTimes = () => {
         axios.get(`${API}/api/preferences/block_times`).then(res => {
             const raw = typeof res.data?.value === 'string' ? JSON.parse(res.data.value) : null;
-            if (!raw || typeof raw !== 'object') return;
-            setBlockTimes(prev => pruneBlockTimes({ ...raw, ...prev }, todayStr));
-        }).catch(() => { /* offline, absent, or an older backend — local wins */ });
-    }, []);
+            const server = asBlockTimesDoc(raw, todayStr);
+            // Newer wins — but a tie still adopts the server when this device
+            // holds nothing, which is how a fresh install (and any copy written
+            // before stamping, stamped 0) picks the existing schedule up at all.
+            const mineIsEmpty = !Object.keys(blockTimesRef.current).length;
+            if (server.t <= blockStamp.current && !mineIsEmpty) return;
+            if (!Object.keys(server.v).length && mineIsEmpty) return;
+            blockStamp.current = Math.max(server.t, blockStamp.current);
+            blockTimesRef.current = server.v;
+            setBlockTimes(server.v);
+        }).catch(() => { /* offline, absent, or an older backend — local stands */ });
+    };
+    // On open, and again on every resume: a change made on the other device
+    // while this one sat in the background has to land without a relaunch.
     useEffect(() => {
-        try { localStorage.setItem(BLOCK_TIMES_KEY, JSON.stringify(blockTimes)); } catch { /* quota */ }
+        pullBlockTimes();
+        const onShow = () => { if (document.visibilityState === 'visible') pullBlockTimes(); };
+        document.addEventListener('visibilitychange', onShow);
+        return () => document.removeEventListener('visibilitychange', onShow);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [todayStr]);
+    useEffect(() => {
+        const doc: BlockTimesDoc = { v: blockTimes, t: blockStamp.current };
+        try { localStorage.setItem(BLOCK_TIMES_KEY, JSON.stringify(doc)); } catch { /* quota */ }
     }, [blockTimes]);
 
     /** Move a block, or clear the move when `start` is null. Writes through to
@@ -1920,6 +1942,7 @@ export function TodayView({
         if (start === null) delete next[blockKey(date, slotName)];
         else next[blockKey(date, slotName)] = start;
         blockTimesRef.current = next;
+        blockStamp.current = Date.now();
         setBlockTimes(next);
         // The widget's wash follows the block that's on, so it needs the new
         // time now, not at the next fetch
@@ -1928,7 +1951,8 @@ export function TodayView({
         // localStorage keep up fine, but the sync goes out once the hand settles
         window.clearTimeout(blockPush.current);
         blockPush.current = window.setTimeout(() => {
-            axios.post(`${API}/api/preferences`, { key: 'block_times', value: JSON.stringify(next) })
+            const doc: BlockTimesDoc = { v: next, t: blockStamp.current };
+            axios.post(`${API}/api/preferences`, { key: 'block_times', value: JSON.stringify(doc) })
                 .catch(() => { /* offline — localStorage holds it until next time */ });
         }, 600);
     };
@@ -2091,12 +2115,21 @@ export function TodayView({
 
     const slots = today?.slots ?? [];
     const done = slots.filter(s => s.completed).length;
-    const hero = slots.find(s => !s.completed) ?? null;
-    const laterToday = slots.filter(s => !s.completed && s !== hero);
     const doneToday = slots.filter(s => s.completed);
     const allDone = slots.length > 0 && done === slots.length;
 
     const dateStr = today?.date ?? todayStr;
+
+    // The hero card and the page wash are the same decision — the block the day
+    // is on — so they read it from the same place. Before this, the hero was
+    // simply the first unchecked row, which at 3pm with the morning unfinished
+    // showed Western Philosophy over an Art & Culture wash.
+    const nowWall = new Date();
+    const inPlay = today
+        ? activeBlock(slots, dateStr, nowWall.getHours() + nowWall.getMinutes() / 60, blockTimes)
+        : null;
+    const hero = inPlay?.slot ?? slots.find(s => !s.completed) ?? null;
+    const laterToday = slots.filter(s => !s.completed && s !== hero);
     const [y, m, d] = dateStr.split('-').map(Number);
     const dateObj = new Date(y, m - 1, d);
 
@@ -2301,15 +2334,24 @@ export function TodayView({
                                         style={{ background: 'rgba(255,255,255,0.2)', border: '1px solid rgba(255,255,255,0.3)' }}
                                     >
                                         <span className="relative flex w-1.5 h-1.5">
-                                            {/* Ripple keyframes start and end at opacity 0 so the loop restart is invisible */}
-                                            <motion.span
-                                                animate={{ scale: [1, 1, 2.4], opacity: [0, 0.6, 0] }}
-                                                transition={{ repeat: Infinity, duration: 2.4, times: [0, 0.3, 1], ease: 'easeOut' }}
-                                                className="absolute inset-0 rounded-full bg-white"
-                                            />
+                                            {/* The ripple means live — it only runs inside the
+                                                block's own window, so "Now" is never a lie */}
+                                            {inPlay?.state === 'now' && (
+                                                /* Ripple keyframes start and end at opacity 0 so the loop restart is invisible */
+                                                <motion.span
+                                                    animate={{ scale: [1, 1, 2.4], opacity: [0, 0.6, 0] }}
+                                                    transition={{ repeat: Infinity, duration: 2.4, times: [0, 0.3, 1], ease: 'easeOut' }}
+                                                    className="absolute inset-0 rounded-full bg-white"
+                                                />
+                                            )}
                                             <span className="w-1.5 h-1.5 rounded-full bg-white" />
                                         </span>
-                                        <span className="text-[13px] leading-none text-white">Now</span>
+                                        <span className="text-[13px] leading-none text-white tabular-nums">
+                                            {!inPlay ? 'Now'
+                                                : inPlay.state === 'now' ? 'Now'
+                                                : inPlay.state === 'due' ? `Due ${hourLabel(inPlay.window.start)}`
+                                                : hourLabel(inPlay.window.start)}
+                                        </span>
                                     </span>
                                 </div>
 

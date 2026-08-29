@@ -102,31 +102,75 @@ export function pruneBlockTimes(times: BlockTimes, todayStr: string): BlockTimes
 /** Blocks moved off their default window, as stored on this device */
 export const BLOCK_TIMES_KEY = 'planner-block-times-v1';
 
-export function loadBlockTimes(todayStr: string): BlockTimes {
-    try {
-        const raw = JSON.parse(localStorage.getItem(BLOCK_TIMES_KEY) || '{}');
-        return pruneBlockTimes(raw && typeof raw === 'object' ? raw : {}, todayStr);
-    } catch { return {}; }
+/** The map plus when it was last edited. The stamp is what makes the phone and
+    the iPad agree: a plain merge let whichever device wrote last push its own
+    stale copy back over the other's newer one. Whole-document last-write-wins
+    — you move a block on one device at a time, so per-key merging would buy
+    nothing and cost a lot. */
+export interface BlockTimesDoc {
+    v: BlockTimes;
+    /** epoch ms of the last edit; 0 for documents written before stamping */
+    t: number;
 }
 
-/** Which block the day is on right now — the one whose window contains this
-    minute, else the next one still to come, else the earliest one left behind.
-    Completed blocks are skipped: finishing the morning early should hand the
-    day over to what's next, not keep dwelling on what's done. Null when
-    there's nothing left, which is the cue for a resting page. */
-export function activeSlot(
+/** Accepts both shapes: the stamped envelope, and the bare map earlier builds
+    stored. A bare map is stamped 0, so any stamped edit supersedes it. */
+export function asBlockTimesDoc(raw: unknown, todayStr: string): BlockTimesDoc {
+    if (!raw || typeof raw !== 'object') return { v: {}, t: 0 };
+    const o = raw as Record<string, unknown>;
+    const stamped = typeof o.t === 'number' && o.v && typeof o.v === 'object';
+    const map = (stamped ? o.v : o) as BlockTimes;
+    return { v: pruneBlockTimes(map, todayStr), t: stamped ? (o.t as number) : 0 };
+}
+
+export function loadBlockTimesDoc(todayStr: string): BlockTimesDoc {
+    try {
+        return asBlockTimesDoc(JSON.parse(localStorage.getItem(BLOCK_TIMES_KEY) || '{}'), todayStr);
+    } catch { return { v: {}, t: 0 }; }
+}
+
+export function loadBlockTimes(todayStr: string): BlockTimes {
+    return loadBlockTimesDoc(todayStr).v;
+}
+
+/** Where a block stands against the clock */
+export type BlockState =
+    /** its window holds this minute */
+    | 'now'
+    /** its window has passed and it isn't done */
+    | 'due'
+    /** still ahead */
+    | 'next';
+
+export interface ActiveBlock {
+    slot: Slot;
+    idx: number;
+    window: Window;
+    state: BlockState;
+}
+
+/** The block the day is on. Completed ones are skipped — finishing the morning
+    early hands the day over to what's next rather than dwelling on what's done.
+
+    Order matters: in-window, then **overdue**, then upcoming. Putting upcoming
+    ahead of overdue meant an unfinished 8am block stopped counting at 10am and
+    the whole page jumped to tonight's subject — hiding the very thing still
+    owed. Null when nothing is left, which rests the page. */
+export function activeBlock(
     slots: Slot[], dateStr: string, nowH: number, times: BlockTimes = {},
-): Slot | null {
+): ActiveBlock | null {
     const open = slots
-        .map((s, i) => ({ s, w: slotWindow(dateStr, s.name, i, times) }))
-        .filter(x => !x.s.completed)
-        .sort((a, b) => a.w.start - b.w.start);
+        .map((slot, idx) => ({ slot, idx, window: slotWindow(dateStr, slot.name, idx, times) }))
+        .filter(x => !x.slot.completed)
+        .sort((a, b) => a.window.start - b.window.start);
     if (!open.length) return null;
-    return (
-        open.find(x => nowH >= x.w.start && nowH < x.w.end)
-        ?? open.find(x => x.w.start > nowH)
-        ?? open[0]
-    ).s;
+
+    const inWindow = open.find(x => nowH >= x.window.start && nowH < x.window.end);
+    if (inWindow) return { ...inWindow, state: 'now' };
+    // Earliest debt first
+    const overdue = open.find(x => x.window.end <= nowH);
+    if (overdue) return { ...overdue, state: 'due' };
+    return { ...(open.find(x => x.window.start > nowH) ?? open[0]), state: 'next' };
 }
 
 /** Local wall-clock Date for a decimal hour on a "YYYY-MM-DD" date */

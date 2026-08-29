@@ -8,7 +8,7 @@ import { ProgressView, DayStat } from './components/ProgressView';
 import { API } from './api';
 import { personalPace, loadStudyTime } from './insights';
 import { localToday } from './day';
-import { activeSlot, loadBlockTimes } from './schedule';
+import { activeBlock, loadBlockTimes } from './schedule';
 import { subjectColor, NEUTRAL_WASH } from './subjectColors';
 import { pushPlanToWidget } from './widget';
 
@@ -197,13 +197,13 @@ export default function App() {
         if (view === 'progress') return { key: 'progress', css: null };
         // Wall clock, not plannerNow() — block windows are real appointments
         const now = new Date();
-        const slot = today
-            ? activeSlot(today.slots, today.date, now.getHours() + now.getMinutes() / 60,
-                         loadBlockTimes(todayStr))
+        const block = today
+            ? activeBlock(today.slots, today.date, now.getHours() + now.getMinutes() / 60,
+                          loadBlockTimes(todayStr))
             : null;
         // Nothing left to do (or no plan): the page rests on its neutral light
-        if (!slot) return { key: 'rest', css: NEUTRAL_WASH };
-        return { key: slot.subject, css: subjectColor(slot.subject).wash };
+        if (!block) return { key: 'rest', css: NEUTRAL_WASH };
+        return { key: block.slot.subject, css: subjectColor(block.slot.subject).wash };
         // minute is the heartbeat — it is the point of the dependency
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [view, today, todayStr, minute]);
