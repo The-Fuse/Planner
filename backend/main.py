@@ -124,14 +124,20 @@ def mark_complete(date: str, slot_name: str, completed: bool, completed_on: Opti
     key = f"{date}_{slot_name}"
     completion_status[key] = completed
     save_progress(completion_status)
-    # Remember the day it was marked done (device-local, "YYYY-MM-DD") so the
-    # streak can tell same-day completions from catch-up; un-marking clears it.
+    # The day it was marked done (device-local, "YYYY-MM-DD"), which is how the
+    # streak tells same-day work from catch-up.
+    #
+    # Stamped ONCE, on first completion, and kept through an un-mark. It used to
+    # be deleted on un-mark and rewritten on the next mark, so a mis-tapped
+    # undo on a past day — followed by re-marking it — restamped work done on
+    # time as if it had been caught up today, and silently broke a streak that
+    # had actually been earned. There is no way to tell that apart afterwards,
+    # so the first stamp is the one that stands. Genuine catch-up is unaffected:
+    # a day never completed has no stamp, so it gets today's.
     if completed and completed_on and re.fullmatch(r"\d{4}-\d{2}-\d{2}", completed_on):
-        completion_dates[key] = completed_on
-        set_completion_date(key, completed_on)
-    elif not completed:
-        completion_dates.pop(key, None)
-        set_completion_date(key, None)
+        if not completion_dates.get(key):
+            completion_dates[key] = completed_on
+            set_completion_date(key, completed_on)
     return {"status": "success"}
 
 @app.get("/api/marks")
