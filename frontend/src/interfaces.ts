@@ -18,6 +18,10 @@ export interface DayPlan {
         work done; incomplete ones were folded into the live plan, so they are
         neither catch-up nor pending anywhere in the UI. */
     archived?: boolean;
+    /** A day deliberately taken off. Nothing was scheduled and no pages were
+        consumed — the reading moved on by a day. The streak walks past it,
+        as it does any day with no slots. */
+    rest?: boolean;
 }
 
 export interface SubjectStats {

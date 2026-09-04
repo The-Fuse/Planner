@@ -199,12 +199,31 @@ def _resolve_config(start_date, resume_pages):
     return start_date, resume_pages
 
 
-def generate_schedule(start_date=None, resume_pages=None):
+def _resolve_rest_days(rest_days):
+    """Days the scheduler steps over — a festival, a day off. Stored under the
+    "rest_days" preference as a JSON list of "YYYY-MM-DD"; an explicit kwarg
+    wins, as with the other two settings. Anything unreadable counts as none."""
+    if rest_days is not None:
+        return {str(d) for d in rest_days}
+    raw = get_preference("rest_days")
+    if not raw:
+        return set()
+    try:
+        parsed = json.loads(raw)
+    except (ValueError, TypeError):
+        return set()
+    if not isinstance(parsed, list):
+        return set()
+    return {str(d) for d in parsed}
+
+
+def generate_schedule(start_date=None, resume_pages=None, rest_days=None):
     # Slot 1: Western Philosophy -> Indian Philosophy
     # Slot 2: Ethics -> Art & Culture
     # Each slot has a successor that takes over when the current subject finishes.
 
     start_date, resume_pages = _resolve_config(start_date, resume_pages)
+    rest_days = _resolve_rest_days(rest_days)
 
     # Define slot pipelines: each slot has an ordered list of subjects
     slot1_pipeline = [
@@ -241,6 +260,22 @@ def generate_schedule(start_date=None, resume_pages=None):
             break
 
         day_name = current_date.strftime("%A")
+
+        # A rest day stays on the calendar but reads nothing: the trackers stand
+        # still, so the next day picks up exactly where this one would have and
+        # the whole remaining plan moves on by a day. Emitted empty rather than
+        # skipped so the app shows a rest day, not a hole. It sits after the
+        # finished-check above so a plan never trails off into rest days.
+        if current_date.isoformat() in rest_days:
+            schedule.append({
+                "date": current_date.isoformat(),
+                "day": day_name,
+                "slots": [],
+                "rest": True,
+            })
+            current_date += datetime.timedelta(days=1)
+            continue
+
         is_weekend = day_name in ["Saturday", "Sunday"]
 
         day_plan = {

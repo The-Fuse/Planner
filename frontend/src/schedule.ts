@@ -284,8 +284,9 @@ export function upcomingReminders({
     };
 
     for (const day of plan) {
-        // Archived days are frozen history, and past days can't be reminded about
-        if (day.archived || day.date < todayStr) continue;
+        // Archived days are frozen history, past days can't be reminded about,
+        // and a rest day is a rest day — no brief, no paper, no recall nag
+        if (day.archived || day.rest || day.date < todayStr) continue;
 
         // The day's opening brief, at the rollover hour. No lead time — this one
         // announces the day rather than a block, so it fires on the hour.

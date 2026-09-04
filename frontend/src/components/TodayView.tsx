@@ -1794,7 +1794,7 @@ function RecallSheet({
 }
 
 export function TodayView({
-    today, todayStr, backlog, upcoming, plan, toggle, busy, streak, pace = {},
+    today, todayStr, backlog, upcoming, plan, toggle, busy, streak, pace = {}, onRestDay,
 }: {
     today: DayPlan | null;
     todayStr: string;
@@ -1807,6 +1807,8 @@ export function TodayView({
     streak: { current: number; best: number };
     /** Learned per-subject pace, for calibrated time estimates */
     pace?: Record<string, number>;
+    /** Declare (or undo) a rest day; rejects with a reason when the server refuses */
+    onRestDay: (date: string, rest: boolean) => Promise<void>;
 }) {
     // Backlog lists open as a full-screen sheet — expanding them in place
     // pushed the rows below the fold, so the tap led nowhere visible
@@ -2152,6 +2154,36 @@ export function TodayView({
     const allDone = slots.length > 0 && done === slots.length;
 
     const dateStr = today?.date ?? todayStr;
+
+    // ── Rest day: a festival, a day off. Today's reading moves on a day and the
+    // streak is left alone. Two taps to declare it, like tomorrow's rows — it
+    // re-cuts the rest of the plan, so a stray tap must not do it. Taking it
+    // back is one tap: that direction only ever restores. Only offered while
+    // nothing is done yet today; once a block is ticked the server would
+    // refuse anyway (the pages under that mark would move).
+    const canRest = slots.length > 0 && done === 0 && !today?.archived;
+    const [restArmed, setRestArmed] = useState(false);
+    const [restBusy, setRestBusy] = useState(false);
+    const [restNote, setRestNote] = useState<string | null>(null);
+    const restTimer = useRef<number | undefined>(undefined);
+    const requestRest = (rest: boolean) => {
+        if (restBusy) return;
+        window.clearTimeout(restTimer.current);
+        if (rest && !restArmed) {
+            setRestArmed(true);
+            restTimer.current = window.setTimeout(() => setRestArmed(false), 3000);
+            return;
+        }
+        setRestArmed(false);
+        setRestNote(null);
+        setRestBusy(true);
+        onRestDay(dateStr, rest)
+            .catch((e: Error) => {
+                setRestNote(e.message);
+                restTimer.current = window.setTimeout(() => setRestNote(null), 5000);
+            })
+            .finally(() => setRestBusy(false));
+    };
 
     // The hero card and the page wash are the same decision — the block the day
     // is on — so they read it from the same place. Before this, the hero was
@@ -2506,7 +2538,21 @@ export function TodayView({
                 {/* ── Day map: the day's shape at a glance, with a live now-line ── */}
                 {slots.length > 0 && (
                     <section className="mb-8">
-                        <SectionLabel>Day map</SectionLabel>
+                        {/* The day's shape is where a day off belongs: a quiet
+                            action beside the label, not a button in the flow */}
+                        <SectionLabel hint={canRest && (
+                            <button
+                                className={`inline-flex items-center gap-1 bg-transparent border-0 p-0 cursor-pointer text-[13px] font-normal transition-colors disabled:opacity-60 ${
+                                    restNote ? 'text-amber-200/90' : restArmed ? 'text-primary' : 'text-white/50 hover:text-white/80'
+                                }`}
+                                aria-label="Take a rest day"
+                                disabled={restBusy}
+                                onClick={() => requestRest(true)}
+                            >
+                                {!restNote && <span className="material-symbols-outlined text-[15px]" aria-hidden>bedtime</span>}
+                                {restBusy ? 'Moving today…' : restNote ?? (restArmed ? 'Move today to tomorrow?' : 'Rest day')}
+                            </button>
+                        )}>Day map</SectionLabel>
                         <DayTimeline
                             slots={slots}
                             dateStr={dateStr}
@@ -2577,10 +2623,25 @@ export function TodayView({
                     <section className="card-obsidian rounded-[24px] p-8 mb-8 text-center">
                         <p className="text-[18px] font-display font-medium text-white">Rest day</p>
                         <p className="text-[14px] font-normal text-white/55 mt-1.5">
-                            {nextDay && nextDay.slots.length > 0
-                                ? `${nextDayLabel}: ${nextDay.slots[0].subject}${nextDay.slots.length > 1 ? ` +${nextDay.slots.length - 1} more` : ''}`
-                                : 'Nothing scheduled.'}
+                            {today?.rest
+                                ? `Today’s reading moves to ${nextDayLabel.toLowerCase() || 'the next day'} · streak untouched`
+                                : nextDay && nextDay.slots.length > 0
+                                    ? `${nextDayLabel}: ${nextDay.slots[0].subject}${nextDay.slots.length > 1 ? ` +${nextDay.slots.length - 1} more` : ''}`
+                                    : 'Nothing scheduled.'}
                         </p>
+                        {/* A day off you declared can be taken back — one tap,
+                            since this direction only ever restores the plan */}
+                        {today?.rest && (
+                            <button
+                                className={`mt-5 rounded-full px-4 py-2 text-[13px] font-medium border-0 cursor-pointer glass-chip transition-colors disabled:opacity-60 ${
+                                    restNote ? 'text-amber-200/90' : 'text-white/85 hover:text-white'
+                                }`}
+                                disabled={restBusy}
+                                onClick={() => requestRest(false)}
+                            >
+                                {restBusy ? 'Restoring…' : restNote ?? 'Study today after all'}
+                            </button>
+                        )}
                     </section>
                 )}
 

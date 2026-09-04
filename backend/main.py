@@ -33,6 +33,8 @@ app = FastAPI()
 # device. Both derive from data that already syncs (habit marks, reviews,
 # confidence) — but the count is computed by the SM-2 engine in the app, so the
 # app publishes its answer rather than the widget recomputing it.
+# ("rest_days" is a preference too, but not a writable one here: it goes
+# through /api/rest-day, which validates the day and re-cuts the plan.)
 ALLOWED_PREF_KEYS = {"theme", "block_times", "day_extras"}
 
 class PreferenceInput(BaseModel):
@@ -139,6 +141,85 @@ def mark_complete(date: str, slot_name: str, completed: bool, completed_on: Opti
             completion_dates[key] = completed_on
             set_completion_date(key, completed_on)
     return {"status": "success"}
+
+def _load_rest_days():
+    """Declared rest days, sorted. Same store the scheduler reads."""
+    raw = get_preference("rest_days")
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(parsed, list):
+        return []
+    return sorted({str(d) for d in parsed})
+
+
+def _set_rest_day(date: Optional[str], rest: bool):
+    """Declare a day off (or take it back). The scheduler reads nothing that
+    day and consumes no pages, so the reading it held starts the next day and
+    the rest of the plan moves on by one — the same pages, re-cut to the days
+    they now fall on. No completion, page or timing record is touched, and the
+    streak walks past the day like any day with nothing scheduled.
+
+    The day must be inside the live plan: history is frozen, and there is
+    nothing to move on a day the plan never reaches. Refused (409) if any block
+    on or after that day is already marked done — the re-cut would put
+    different pages under a mark that was earned on the old ones. That is
+    exactly the "already studied today" case, so the app hides the action then.
+    Idempotent: asking for what already holds changes nothing."""
+    global schedule_cache
+    day = date or _ist_today().isoformat()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+    try:
+        datetime.date.fromisoformat(day)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="date must be a real calendar day")
+
+    live = [d for d in schedule_cache if not d.get('archived')]
+    if not live or day > live[-1]['date']:
+        raise HTTPException(status_code=400, detail="Nothing is scheduled that day")
+    if day < live[0]['date']:
+        raise HTTPException(status_code=400, detail="That day is frozen history")
+
+    rest_days = _load_rest_days()
+    changed = (day in rest_days) != rest
+    if changed:
+        for d in live:
+            if d['date'] < day:
+                continue
+            for slot in d['slots']:
+                if completion_status.get(f"{d['date']}_{slot['name']}"):
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"{d['date']} already has completed work — un-mark it first",
+                    )
+        if rest:
+            rest_days = sorted(set(rest_days) | {day})
+        else:
+            rest_days = [d for d in rest_days if d != day]
+        set_preference("rest_days", json.dumps(rest_days))
+        schedule_cache = _build_schedule_cache()
+        live = [d for d in schedule_cache if not d.get('archived')]
+
+    return {"date": day, "rest": rest, "changed": changed, "end": live[-1]['date'] if live else None}
+
+
+@app.post("/api/rest-day")
+def take_rest_day(date: Optional[str] = None):
+    """Take a day off (default: today, IST). Today's reading moves to tomorrow;
+    the streak is untouched."""
+    return _set_rest_day(date, True)
+
+
+@app.delete("/api/rest-day")
+def undo_rest_day(date: Optional[str] = None):
+    """Take back a rest day (default: today, IST). The plan returns to exactly
+    what it was, since nothing but the skip was ever recorded."""
+    return _set_rest_day(date, False)
+
 
 @app.get("/api/marks")
 def get_marks(prefix: str = ""):
@@ -362,10 +443,11 @@ def replan():
     start = preview["start"]
 
     # Freeze the past (previous archives included — schedule_cache already
-    # merges them) so progress, streaks and recall keep their history.
+    # merges them) so progress, streaks and recall keep their history. Rest
+    # days are kept too — empty, but a record of a day deliberately taken off.
     archive = []
     for day in schedule_cache:
-        if day['date'] >= start or not day['slots']:
+        if day['date'] >= start or (not day['slots'] and not day.get('rest')):
             continue
         frozen = copy.deepcopy(day)
         frozen['archived'] = True

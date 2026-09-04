@@ -180,6 +180,22 @@ export default function App() {
         toggle(date, name, true);
     };
 
+    /** Take a day off — or take it back. The server re-cuts the plan from that
+        day (the same pages, one day later); nothing marked is touched and the
+        streak walks past the day. Resolves once the new plan is on screen;
+        rejects with the server's own reason when it refuses — work already
+        marked done on or after that day — and then nothing has changed. */
+    const setRestDay = async (date: string, rest: boolean) => {
+        try {
+            if (rest) await axios.post(`${API}/api/rest-day`, null, { params: { date } });
+            else await axios.delete(`${API}/api/rest-day`, { params: { date } });
+        } catch (e) {
+            const detail = axios.isAxiosError(e) ? e.response?.data?.detail : null;
+            throw new Error(typeof detail === 'string' ? detail : 'Couldn’t reach the planner');
+        }
+        await fetchAll();
+    };
+
     const [view, setView] = useState<'today' | 'progress'>('today');
 
     // ── The page's light follows the block the day is on ──
@@ -308,6 +324,7 @@ export default function App() {
                             busy={busy}
                             streak={streak}
                             pace={pace}
+                            onRestDay={setRestDay}
                         />
                     )}
                     {view === 'progress' && (
