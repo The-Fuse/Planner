@@ -8,7 +8,6 @@ import {
     label,
     Passage,
     Rating,
-    reviews,
     State,
     stamp,
     TestItem,
@@ -26,28 +25,6 @@ export function withBook(prompt: string, source?: Passage) {
 }
 
 export const weak = (r: Rating) => r === 'again' || r === 'hard';
-export function understanding(s: State) {
-    const struggles = new Map<string, number>();
-    for (const e of s.journal) {
-        if (e.bankId) continue;
-        const id = cardId(e);
-        if (weak(e.rating)) struggles.set(id, (struggles.get(id) ?? 0) + 1);
-    }
-    return reviews(s)
-        .map(({ entry, state }) => ({
-            entry,
-            due: state.due,
-            independent: !weak(entry.rating),
-            struggles: struggles.get(cardId(entry)) ?? 0,
-        }))
-        .sort(
-            (a, b) =>
-                Number(a.independent) - Number(b.independent) ||
-                b.struggles - a.struggles ||
-                a.due.localeCompare(b.due),
-        );
-}
-
 function item(topic: Topic, from: number, question: string, check: string): TestItem {
     return { topic, from, question, check, answer: '', correction: '', revealed: false };
 }
@@ -57,7 +34,7 @@ export function weeklyItems(s: State, day: string): TestItem[] {
     const seen = new Set<string>();
     const candidates: { score: number; item: TestItem }[] = [];
     for (const e of [...s.journal].reverse()) {
-        if (!recent(e.date) || e.weekly || seen.has(cardId(e))) continue;
+        if (!recent(e.date) || e.weekly || e.fromNotes || seen.has(cardId(e))) continue;
         seen.add(cardId(e));
         const original = exercise(e.topic, e.from, e.question);
         candidates.push({
@@ -88,7 +65,7 @@ export function weeklyItems(s: State, day: string): TestItem[] {
                   c.options[c.correct] +
                   '\n' +
                   c.why
-                : 'Check the demand against the linked paper and your book. ' + c.source;
+                : 'Check what the question demands against your book.';
         candidates.push({
             score: recent(c.missedOn) ? 4 : 2,
             item: { ...item(c.topic, c.topic.start, stem, check), bankId: c.id },

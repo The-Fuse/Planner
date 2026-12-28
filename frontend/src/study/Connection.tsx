@@ -1,42 +1,32 @@
-import { API } from '../api';
-import { useEffect, useState, useSyncExternalStore, ReactNode } from 'react';
-import { CloudCheck, CloudOff, LoaderCircle, KeyRound } from 'lucide-react';
-import { StudySync, download } from './sync';
+import { sync, usePlan } from './store';
+import { useEffect, useState, ReactNode } from 'react';
+import { download } from './sync';
 import { Modal } from './Session';
+import { Glyph } from './Glyph';
+import { Cover } from './Cover';
 
-export const sync = new StudySync(API.replace(/\/$/, '') + '/api/study');
-export const usePlan = () => useSyncExternalStore(sync.subscribe, sync.snapshot);
+export { sync, usePlan };
+// Saving is expected to work, so it says nothing. Only trouble is worth a mark.
 export function Status() {
     const { status } = usePlan();
-    const ok = status === 'synced';
+    if (status === 'synced' || status === 'saving') return null;
     return (
-        <span className="sync" title={ok ? 'Saved to the planner database' : status}>
-            {ok ? (
-                <CloudCheck />
-            ) : status === 'saving' || status === 'loading' ? (
-                <LoaderCircle />
-            ) : (
-                <CloudOff />
-            )}
-            {ok
-                ? 'Synced'
-                : status === 'saving'
-                  ? 'Saving…'
-                  : status === 'loading'
-                    ? 'Connecting…'
-                    : 'Sync paused'}
+        <span className="sync" aria-live="polite">
+            <Glyph name={status === 'loading' ? 'refresh' : 'offline'} />
+            {status === 'loading' ? 'Connecting…' : 'Not saved'}
         </span>
     );
 }
 export function Connection({ children }: { children: ReactNode }) {
-    const { s, status, ready, differences, canMerge } = usePlan();
+    const { s, status, ready, canMerge } = usePlan();
     const [token, setToken] = useState('');
     const [attempted, setAttempted] = useState(false);
     useEffect(sync.connect, []);
     const retry = () => void sync.retry();
     if (!ready && status === 'loading')
         return (
-            <div className="connecting">
+            <div className="connecting plannerGate">
+                <Cover subject="Geography" />
                 <Status />
             </div>
         );
@@ -64,44 +54,24 @@ export function Connection({ children }: { children: ReactNode }) {
                         ? 'That key didn’t work. Try again.'
                         : 'Use the same planner key on each personal device. It will be remembered here.'}
                 </p>
-                <button className="primary">
-                    <KeyRound /> Unlock planner
-                </button>
+                <button className="primary">Unlock planner</button>
             </form>
         ) : status === 'conflict' ? (
             <>
                 <p>
-                    Another tab or device saved a newer plan. Your edits are safe here.
-                    {differences?.length
-                        ? ' Changes in ' +
-                          differences
-                              .map(
-                                  (k) =>
-                                      (
-                                          ({
-                                              selected: 'current chapter',
-                                              drafts: 'study drafts',
-                                              reviewDrafts: 'practice drafts',
-                                          }) as Record<string, string>
-                                      )[k] ?? k,
-                              )
-                              .join(', ') +
-                          '.'
-                        : ''}
+                    {canMerge
+                        ? 'Your planner is open somewhere else too, and both have changes.'
+                        : 'Your planner changed somewhere else, in the same place you were editing. Your version will be downloaded first.'}
                 </p>
                 {canMerge && (
                     <>
-                        <p>
-                            There are no conflicting answers. Keep both sets of drafts, the furthest timer for
-                            each step and this tab’s chapter.
-                        </p>
                         <button className="primary" onClick={sync.merge}>
-                            Combine drafts
+                            Keep both
                         </button>
                     </>
                 )}
                 <button className={canMerge ? 'link' : 'primary'} onClick={() => void sync.useServer()}>
-                    Download my edits & load latest
+                    {canMerge ? 'Use the other version' : 'Load the latest'}
                 </button>
             </>
         ) : status === 'invalid' || status === 'setup' ? (
@@ -123,7 +93,8 @@ export function Connection({ children }: { children: ReactNode }) {
         ) : null;
     if (!ready)
         return (
-            <main className="panel gate">
+            <main className="panel gate plannerGate">
+                <Cover subject="Geography" />
                 <h2>UPSC Planner</h2>
                 {content ?? (
                     <>

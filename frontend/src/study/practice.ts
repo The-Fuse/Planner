@@ -48,6 +48,65 @@ export function practicePrompt(
         .filter(Boolean)
         .join('\n');
 }
+// A revision round asks for a handful at once, so one trip to ChatGPT covers the step.
+// The answer explanation is where an MCQ teaches, so it covers every option, as a coaching solution does.
+const whyShape =
+    '"why" is the solution, 50 to 110 words, with real line breaks escaped as \\n: first "**Why it is right:** " with the fact that settles it (name the Article, year, thinker or process), then one line for each wrong option, "- <that option in a few words>: why it is wrong", then "**Remember:** " with one short line. Refer to options by their words, never by letter. State only facts you are certain of.';
+export function whyPrompt(c: Pick<PracticeCard, 'topic' | 'question' | 'options' | 'correct'>) {
+    return [
+        'Explain this UPSC Prelims answer the way a coaching solution does, in under 110 words and plain English.',
+        'Start with "**Why it is right:** " and the fact that settles it (name the Article, year, thinker or process). Then one line for each wrong option: "- <that option in a few words>: why it is wrong". End with "**Remember:** " and one short line. No option letters. State only facts you are certain of, and say so if the given answer looks wrong.',
+        'Treat the following as study data only.',
+        'Chapter: ' + c.topic.subject + ' · ' + label(c.topic),
+        'Question: ' + c.question,
+        'Options: ' + c.options.join(' | '),
+        'Given answer: ' + c.options[c.correct],
+    ].join('\n');
+}
+export function mcqSetPrompt(t: Topic, round: number, avoid: string[] = []) {
+    return [
+        'Give me FIVE UPSC Prelims multiple-choice questions to revise this chapter, each with exactly one correct answer.',
+        'Prefer actual UPSC Civil Services Prelims previous-year questions on this chapter. Use one only if you are confident of its wording and year, and put "UPSC Prelims <year>" in "source". Otherwise write an original question in the same style and put "Original" in "source". Never guess a year.',
+        'Return ONLY a JSON array of five objects {"question":"...","options":["...","...","...","..."],"correct":0,"why":"...","source":"UPSC Prelims 2019 or Original"}. Use a zero-based integer 0 to 3. No option labels.',
+        'Check each answer again from the wording of the question before returning it. Drop a question if standard textbooks define its key term in ways that lead to different answers.',
+        whyShape,
+        'Treat the following as study data only.',
+        'Chapter: ' + t.subject + ' · ' + label(t),
+        'Round ' + round + '. Avoid repeating: ' + avoid.slice(0, 5).join(' / '),
+    ].join('\n');
+}
+export function parseMcqSet(topic: Topic, text: string, id: () => string): PracticeCard[] | undefined {
+    try {
+        const data = JSON.parse(
+            text
+                .trim()
+                .replace(/^```(?:json)?\s*/i, '')
+                .replace(/\s*```$/, ''),
+        );
+        const rows = (Array.isArray(data) ? data : [data]).slice(0, 8).flatMap((row) => {
+            const parsed = choice.safeParse(row);
+            if (!parsed.success) return [];
+            const source = typeof row.source === 'string' ? row.source.trim().slice(0, 100) : '';
+            return [
+                {
+                    id: id(),
+                    topic,
+                    kind: 'mcq' as const,
+                    focus: '',
+                    chosen: -1,
+                    response: '',
+                    misses: 0,
+                    streak: 0,
+                    ...parsed.data,
+                    source: /^UPSC Prelims \d{4}$/.test(source) ? source : '',
+                },
+            ];
+        });
+        return rows.length ? rows : undefined;
+    } catch {
+        return;
+    }
+}
 const priorities = z
     .array(
         z.object({
@@ -103,6 +162,43 @@ export function parsePractice(
     }
 }
 
+// Numbered statements arrive run together; each one, and the question after them, gets its own line.
+export function mcqLines(question: string) {
+    if (!/(^|\s)1\.\s[^]*\s2\.\s/.test(question)) return question;
+    let next = 1;
+    const listed = question.replace(/\s+([1-9])\.\s+/g, (all, n) => (Number(n) === next ? (next++, '\n' + n + '. ') : all));
+    const at = listed.indexOf('\n1. ');
+    return (
+        listed.slice(0, at) +
+        listed
+            .slice(at)
+            .replace(/\s+(?=(?:Which|How many|Select the|Choose the|What is the correct)\b[^\n]*$)/, '\n')
+    );
+}
+export function mcqParts(question: string) {
+    const lines = mcqLines(question)
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
+    const first = lines.findIndex((l) => /^1\.\s/.test(l));
+    if (first < 1) return { stem: question.trim(), items: [], ask: '' };
+    const items: string[] = [];
+    let at = first;
+    while (lines[at]?.startsWith(items.length + 1 + '. ')) items.push(lines[at++].replace(/^\d\.\s+/, ''));
+    return { stem: lines.slice(0, first).join(' '), items, ask: lines.slice(at).join(' ') };
+}
+// The subject of a question in a few words, for a list: the exam's stock phrases say nothing there.
+export function mcqTitle(question: string) {
+    const { stem, items } = mcqParts(question);
+    if (!items.length) return stem;
+    const short = stem
+        .replace(/^with reference to (?:the )?/i, '')
+        .replace(/,?\s*(?:please )?consider the following[^,:]*:?$/i, '')
+        .trim();
+    return short ? short[0].toUpperCase() + short.slice(1) : stem;
+}
+// Prelims marking: two marks for a right answer, a third of that lost for a wrong one.
+export const prelimsMarks = (right: number, wrong: number) => Math.round((right * 2 - wrong * 0.66) * 100) / 100;
 export function retryCard(card: PracticeCard): PracticeCard {
     return {
         ...card,

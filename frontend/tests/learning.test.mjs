@@ -19,7 +19,7 @@ const {
     grade,
     finish,
     withBook,
-    understanding,
+    reviews,
     weeklyItems,
     variations,
     weeklyPrompt,
@@ -50,14 +50,6 @@ test('old backups remain valid and only selected context goes to the tutor', () 
     assert.equal(withBook('', source), '');
     assert.match(withBook('Question', source), /Water is the first principle/);
     assert.throws(() => schema.parse({ ...initial, passages: [{ ...source, text: 'a'.repeat(6001) }] }));
-});
-test('one section counts once and repeated gaps remain visible after improvement', () => {
-    const twice = studied(studied());
-    const stats = understanding(twice);
-    assert.equal(stats.length, 1);
-    assert.equal(stats[0].struggles, 2);
-    assert.equal(stats[0].independent, false);
-    assert.equal(understanding(studied(twice, 'good'))[0].independent, true);
 });
 test('seven days include the boundary, skip expired study and use only explicit correction context', () => {
     assert.equal(weeklyItems(studied(initial, 'hard', '2026-12-21'), day).length, 0);
@@ -102,5 +94,5 @@ test('recent missed MCQs come first and cannot replace the chapter recall schedu
     Object.assign(items[0], { answer: 'Unsure', revealed: true });
     const result = markTest({ ...s, assessments: [{ started: day, items }] }, day, 'again');
     assert.equal(result.cards[0].misses, 2);
-    assert.deepEqual(understanding({ ...s, ...result }), understanding(s));
+    assert.deepEqual(reviews({ ...s, ...result }), reviews(s));
 });

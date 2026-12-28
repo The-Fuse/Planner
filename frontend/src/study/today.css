@@ -1,0 +1,270 @@
+/* Today and the small sheets drawn in Planner.tsx. */
+.daily {
+    max-width: 760px;
+}
+.planner .padded {
+    padding: 4px 20px;
+}
+.unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+.planner .daily .heading {
+    align-items: center;
+    margin-bottom: 14px;
+}
+/* The week is the page's first line, with the length of today at its end. */
+.daily .weekMarks {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+}
+.daily .weekMarks li {
+    display: grid;
+    place-items: center;
+    min-width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: var(--wash);
+    font-size: 0.875rem;
+    color: var(--ink-2);
+}
+.daily .weekMarks .on {
+    background: var(--go);
+    color: var(--on-go);
+}
+.daily .weekMarks [aria-current] {
+    font-weight: 700;
+}
+.daily .weekMarks [aria-current]:not(.on) {
+    background: var(--wash-2);
+    color: var(--ink);
+}
+.daily .dayLength {
+    position: relative;
+    flex: none;
+    gap: 5px;
+    min-height: 32px;
+    padding: 0 10px 0 13px;
+    border-radius: 16px;
+    background: var(--wash-2);
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.daily .dayLength::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+}
+.daily .dayLength svg {
+    width: 12px;
+    height: 12px;
+    stroke-width: 2.4;
+}
+.daily .now {
+    overflow: hidden;
+}
+.daily .now > .cover {
+    height: 260px;
+}
+.daily .nowText {
+    padding: 22px 24px 26px;
+}
+.daily .nowText h2 {
+    font-size: 1.75rem;
+    line-height: 1.15;
+}
+.daily .kind {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--go);
+}
+.daily .nowActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+    margin-top: 20px;
+}
+.daily .three {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    margin: 16px 0 0;
+    padding: 0;
+}
+.daily .three button {
+    min-height: 44px;
+    color: var(--ink-2);
+}
+.daily .three b {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--wash-2);
+    font-size: 0.875rem;
+}
+.daily .three b svg {
+    width: 15px;
+}
+.daily .three .done b,
+.daily .three [aria-current] b {
+    background: var(--go);
+    color: var(--on-go);
+}
+.daily .three [aria-current] {
+    color: var(--ink);
+    font-weight: 600;
+}
+.planner .taskRow {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 0;
+}
+.planner .taskRow + .taskRow {
+    border-top: 1px solid var(--rule);
+}
+.planner .thumb {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    border-radius: 14px;
+    overflow: hidden;
+}
+/* An open row is one target: the title starts it, and its reach covers the row. */
+.planner .taskRow {
+    position: relative;
+}
+.planner .rowStart {
+    justify-content: flex-start;
+    min-height: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+}
+.planner .rowStart::after {
+    content: '';
+    position: absolute;
+    inset: 0 -20px;
+}
+.planner .rowStart:focus-visible {
+    outline: none;
+}
+.planner .rowStart:focus-visible::after {
+    outline: 2px solid var(--go);
+    outline-offset: -4px;
+    border-radius: 20px;
+}
+.planner .taskRow:has(.rowStart:hover) .rowGo {
+    color: var(--go);
+}
+.planner .rowGo {
+    color: var(--ink-2);
+}
+.planner .taskRow small {
+    display: block;
+}
+.planner .taskRow.done h3 {
+    color: var(--ink-2);
+    font-weight: 500;
+}
+.planner .small {
+    min-height: 44px;
+    padding: 0 18px;
+}
+.planner .taskRow .swap {
+    position: relative;
+    z-index: 1;
+    justify-content: flex-start;
+    min-height: 36px;
+    font-size: 0.9375rem;
+}
+.daily .now + .padded {
+    margin-top: 16px;
+}
+.planner .tick {
+    color: var(--go);
+}
+.dayTime {
+    display: grid;
+    gap: 20px;
+}
+.dayTime .stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 8px 4px;
+}
+.dayTime output {
+    font-size: 2.25rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+.dayTime .stepper button {
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--wash);
+}
+.dayTime .stepper button:disabled {
+    opacity: 0.35;
+}
+.dayTime dl {
+    margin: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+}
+.dayTime dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 7px 0;
+}
+.dayTime dd {
+    margin: 0;
+    color: var(--ink-2);
+    white-space: nowrap;
+}
+.dayTime .dayOff {
+    justify-content: center;
+    min-height: 44px;
+    margin: -12px 0 -8px;
+    color: var(--ink-2);
+}
+@media (max-width: 760px) {
+    .daily .now > .cover {
+        height: 164px;
+    }
+    .daily .nowText {
+        padding: 18px 18px 20px;
+    }
+    .daily .nowText h2 {
+        font-size: 1.5rem;
+    }
+    .daily .nowActions .primary {
+        width: 100%;
+    }
+    .daily .weekMarks {
+        justify-content: space-between;
+        gap: 4px;
+        flex: 1;
+        max-width: 280px;
+    }
+}

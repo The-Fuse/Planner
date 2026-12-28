@@ -1,0 +1,1530 @@
+/* The wide screen, 900px and up. Everything here is inside the one query, so the phone never sees it.
+   Today, a subject's own page and studying are full paintings; every other page is plain. See docs/design.md. */
+@media (min-width: 900px) {
+    :root {
+        --side: max(clamp(28px, 3.9vw, 56px), (100vw - 1720px) / 2);
+        --on-art: #16302a;
+        --mint: #8fdcb5;
+        --glass: rgba(255, 255, 255, 0.36);
+        --glass-line: inset 0 0 0 1px rgba(255, 255, 255, 0.42);
+        --fade:
+            radial-gradient(120% 90% at 0% 100%, rgba(6, 20, 17, 0.9), rgba(6, 20, 17, 0.56) 38%, transparent 68%),
+            radial-gradient(75% 62% at 100% 100%, rgba(6, 20, 17, 0.85), rgba(6, 20, 17, 0.4) 55%, transparent);
+    }
+    main.container {
+        width: calc(100% - 2 * var(--side));
+        padding: 92px 0 48px;
+        isolation: isolate; /* keeps a page's painting behind it */
+    }
+
+    /* The menu: one pill at the top centre */
+    header {
+        padding: 0;
+    }
+    .bar {
+        width: auto;
+        min-height: 0;
+    }
+    nav {
+        inset: 22px auto auto 50%;
+        z-index: 3;
+        gap: 2px;
+        padding: 5px;
+        border: 0;
+        border-radius: 28px;
+        box-shadow: var(--lift);
+        transform: translateX(-50%);
+    }
+    nav button {
+        flex: none;
+        flex-direction: row;
+        gap: 9px;
+        min-height: 44px;
+        padding: 0 20px;
+        border-radius: 22px;
+        font: 500 1rem var(--sans);
+    }
+    nav button:hover:not([aria-current]) {
+        color: var(--ink);
+    }
+    nav button[aria-current] {
+        background: var(--go-soft);
+    }
+    .bar nav .navIcon {
+        --cut: var(--go-soft);
+        width: 20px;
+        height: 20px;
+    }
+    .navLine {
+        display: none;
+    }
+    .profile,
+    .offline {
+        position: fixed;
+        top: 84px;
+        left: 50%;
+        z-index: 4;
+        width: max-content;
+        padding: 6px 16px;
+        border: 0;
+        border-radius: 18px;
+        background: var(--paper);
+        box-shadow: var(--lift);
+        transform: translateX(-50%);
+    }
+    .profile:empty,
+    .offline ~ .planner .profile {
+        display: none;
+    }
+    [role='status'] {
+        bottom: 28px;
+    }
+
+    /* ── Today: the painting is the page ─────────────────────────────────────────────────────── */
+    main.daily {
+        display: grid;
+        grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+        gap: 72px clamp(24px, 4vw, 64px);
+        max-width: none;
+        min-height: 100dvh;
+        padding: 22px 0 clamp(32px, 7dvh, 64px);
+        color: #fff;
+    }
+    .daily .now {
+        display: contents;
+    }
+    .daily .now > .cover,
+    .subject:not(.chapter) .place .cover {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        width: 100%;
+        height: 100%;
+        object-position: 50% 60%;
+        animation: paint 0.5s var(--ease);
+    }
+    .daily .now::after,
+    .subject:not(.chapter) .place::after {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        background: var(--fade);
+    }
+    @keyframes paint {
+        from {
+            opacity: 0;
+        }
+    }
+    .planner:has(.daily) nav {
+        background: var(--glass);
+        box-shadow: var(--glass-line);
+        backdrop-filter: blur(14px);
+    }
+    .planner:has(.daily) nav button {
+        color: var(--on-art);
+    }
+    .planner:has(.daily) nav button[aria-current] {
+        color: #17694a;
+        background: #fff;
+    }
+    .planner:has(.daily) .navIcon {
+        --cut: #fff;
+    }
+    .planner .daily .heading {
+        grid-column: 1 / -1;
+        min-height: 54px;
+        margin: 0;
+    }
+    .daily .weekMarks {
+        gap: 6px;
+    }
+    .daily .weekMarks li,
+    .daily .dayLength {
+        color: var(--on-art);
+        background: var(--glass);
+        box-shadow: var(--glass-line);
+        backdrop-filter: blur(14px);
+    }
+    .daily .weekMarks [aria-current]:not(.on) {
+        color: var(--on-art);
+        background: rgba(255, 255, 255, 0.78);
+    }
+    .daily .weekMarks .on {
+        color: #fff;
+        background: #17694a;
+        box-shadow: none;
+    }
+    .daily .dayLength {
+        min-height: 40px;
+        padding: 0 14px 0 18px;
+        border-radius: 20px;
+        font-size: 1rem;
+    }
+    .daily .dayLength:hover {
+        background: rgba(255, 255, 255, 0.6);
+    }
+    .daily .nowText,
+    .subject .doNow {
+        align-self: end;
+        min-width: 0;
+        padding: 0;
+        color: #fff;
+        background: none;
+        box-shadow: none;
+        animation: arrive 0.4s var(--ease);
+    }
+    .daily .nowText h2,
+    .subject .doNow h2 {
+        display: -webkit-box;
+        max-width: 17em;
+        padding-bottom: 0.08em;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        font-size: clamp(2.25rem, 4.4vw, 5rem);
+        line-height: 1.04;
+        letter-spacing: -0.035em;
+        text-wrap: balance;
+    }
+    .daily .nowText p {
+        margin: 10px 0 0;
+        font-size: 1.1875rem;
+        color: rgba(255, 255, 255, 0.9);
+    }
+    .daily .kind,
+    .subject .doNow p {
+        margin: 0 0 8px;
+        font-size: 1.0625rem;
+        font-weight: 600;
+        color: #bfe8d2;
+    }
+    .daily .nowActions {
+        margin-top: 26px;
+    }
+    .daily .nowActions .primary,
+    .subject .doNow .primary {
+        width: auto;
+        min-width: 176px;
+        min-height: 60px;
+        padding: 0 32px;
+        border-radius: 18px;
+        color: #0c2318;
+        background: var(--mint);
+        font-size: 1.125rem;
+    }
+    .daily .nowActions .primary:hover,
+    .subject .doNow .primary:hover {
+        background: #a5e6c5;
+    }
+    .daily .nowActions .link {
+        color: rgba(255, 255, 255, 0.9);
+        text-decoration-color: rgba(255, 255, 255, 0.45);
+    }
+    /* Nothing is left to do, so nothing is lit. */
+    .daily:not(:has(.dayRow [aria-current])) .nowActions .primary {
+        color: #fff;
+        background: rgba(255, 255, 255, 0.2);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+        backdrop-filter: blur(14px);
+    }
+    .daily .three button {
+        color: rgba(255, 255, 255, 0.8);
+    }
+    .daily .three [aria-current] {
+        color: #fff;
+    }
+    .daily .three b {
+        background: rgba(255, 255, 255, 0.24);
+    }
+    .daily .three .done b,
+    .daily .three [aria-current] b {
+        color: #0c2318;
+        background: var(--mint);
+    }
+    .alsoToday {
+        display: none;
+    }
+    /* The whole day in a row */
+    .dayRow {
+        align-self: end;
+        display: flex;
+        align-items: flex-end;
+        gap: 12px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .dayRow li {
+        position: relative;
+    }
+    .dayRow .poster {
+        display: block;
+        width: clamp(118px, 12vw, 214px);
+        height: clamp(156px, 16vw, 284px);
+        border-radius: 18px;
+        box-shadow:
+            0 0 0 1px rgba(255, 255, 255, 0.38),
+            0 14px 34px rgba(0, 0, 0, 0.3);
+        transition:
+            transform 0.25s var(--ease),
+            opacity 0.15s;
+    }
+    .dayRow .poster:hover:not(:disabled) {
+        transform: translateY(-5px);
+    }
+    /* Finished: ticked, faded and standing back, so what is left stands out. */
+    .dayRow .poster:disabled {
+        opacity: 1;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
+        background: #1b2a24;
+    }
+    .dayRow .poster:disabled .cover {
+        opacity: 0.32;
+        filter: grayscale(0.7);
+    }
+    .dayRow .poster:disabled .posterText {
+        opacity: 0.72;
+    }
+    .dayRow [aria-current] .poster {
+        height: clamp(176px, 18vw, 320px);
+        box-shadow:
+            0 0 0 3px var(--mint),
+            0 14px 34px rgba(0, 0, 0, 0.3);
+    }
+    .dayRow [aria-current] small {
+        color: var(--mint);
+        font-weight: 600;
+    }
+    .dayRow .posterText {
+        inset: auto 13px 14px;
+        gap: 4px;
+    }
+    .dayRow .posterText strong {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        font-size: clamp(0.875rem, 1.1vw, 1rem);
+    }
+    .dayRow .posterTick {
+        color: #0c2318;
+        background: var(--mint);
+    }
+    .dayRow .daySwap {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 36px;
+        height: 36px;
+        color: var(--on-art);
+        background: rgba(255, 255, 255, 0.82);
+    }
+    .dayRow .daySwap svg {
+        width: 17px;
+    }
+    @media (hover: hover) {
+        .dayRow li:not(:hover, :focus-within) .daySwap {
+            opacity: 0;
+        }
+    }
+
+    /* ── Plan: a month calendar on a plain page ──────────────────────────────────────────────── */
+    .schedule .planTop {
+        flex-wrap: wrap;
+        gap: 0 10px;
+        margin-top: -92px;
+        padding: 92px 0 8px;
+    }
+    .schedule .planTop h1,
+    .subjectsTop h1 {
+        font-size: 1.75rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+    }
+    .schedule .planTop .icon:nth-of-type(n),
+    .subjectsTop .icon {
+        margin: 0;
+        color: var(--ink);
+        background: var(--paper);
+        box-shadow: var(--lift);
+    }
+    .schedule .weekNames {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 8px;
+        width: 100%;
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 0.875rem;
+        color: var(--ink-2);
+    }
+    .schedule .weekNames li {
+        padding-left: 4px;
+    }
+    .schedule .planDays {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        grid-auto-rows: clamp(140px, (100dvh - 236px) / 4, 210px);
+        gap: 8px;
+    }
+    .schedule .planDays li {
+        display: block;
+        position: relative;
+        min-width: 0;
+        grid-column: var(--weekday);
+    }
+    .schedule .planDays .newWeek {
+        margin: 0;
+    }
+    .schedule .planDays time {
+        position: absolute;
+        z-index: 1;
+        top: 9px;
+        left: 13px;
+        display: flex;
+        align-items: center;
+        width: auto;
+        min-width: 0;
+        height: 26px;
+        font-size: 0; /* the weekday is the column's heading */
+        pointer-events: none;
+    }
+    .schedule .planDays time b,
+    .schedule .planDays time i {
+        min-height: 0;
+        margin: 0;
+        font: 650 1rem/1 var(--sans);
+        font-variant-numeric: tabular-nums;
+    }
+    .schedule .planDays time i {
+        margin-right: 6px;
+        color: var(--ink);
+    }
+    .schedule .planDays time b svg {
+        width: 16px;
+        height: 16px;
+    }
+    .schedule .planDays [aria-current] time {
+        left: 9px;
+    }
+    .schedule .planDays [aria-current] time b {
+        width: 28px;
+        height: 28px;
+        font-size: 0.9375rem;
+    }
+    .schedule .planBlock {
+        width: 100%;
+        height: 100%;
+        align-items: flex-start;
+        padding: 39px 13px 0;
+        border-radius: 16px;
+    }
+    .schedule button.planBlock:hover {
+        box-shadow: inset 0 0 0 2px var(--go);
+    }
+    .schedule .planBlock .cover {
+        inset: auto 0 0;
+        width: 100%;
+        height: 60%;
+        object-position: 60% 62%;
+        -webkit-mask-image: linear-gradient(transparent, rgb(0 0 0 / 0.3) 34%, rgb(0 0 0 / 0.86) 72%);
+        mask-image: linear-gradient(transparent, rgb(0 0 0 / 0.3) 34%, rgb(0 0 0 / 0.86) 72%);
+    }
+    .schedule .planText {
+        width: 100%;
+    }
+    .schedule .planText strong {
+        max-width: none;
+        line-height: 1.2;
+    }
+    .schedule .planText small {
+        margin-top: 2px;
+        color: var(--ink);
+        opacity: 0.78;
+        line-height: 1.3;
+    }
+    .schedule .planPages {
+        right: 8px;
+        bottom: 10px;
+        padding: 4px 8px;
+        border-radius: 8px;
+        color: var(--ink);
+        background: color-mix(in srgb, var(--bg) 78%, transparent);
+        font-size: 0.75rem;
+    }
+    .schedule .planOff {
+        display: grid;
+        place-items: center;
+        height: 100%;
+        border-radius: 16px;
+        background: var(--wash);
+    }
+    .schedule .planOff::before,
+    .schedule .planOff::after {
+        display: none;
+    }
+    .schedule .moved .planBlock,
+    .schedule .moved .planOff {
+        outline: 2px solid var(--go);
+        outline-offset: -2px;
+    }
+    .schedule .planDays .planTip {
+        position: fixed;
+        z-index: 2;
+        bottom: 24px;
+        left: 50%;
+        display: flex;
+        width: min(560px, 100% - 2 * var(--side));
+        margin: 0;
+        padding: 20px 22px;
+        outline: 1px solid var(--rule);
+        box-shadow: 0 8px 32px rgb(0 0 0 / 0.18);
+        transform: translateX(-50%);
+    }
+    .schedule .planChange {
+        bottom: 24px;
+        width: min(440px, 100%);
+        margin-inline: auto;
+    }
+
+    /* ── Subjects: posters on a plain page ───────────────────────────────────────────────────── */
+    .subjectsTop {
+        gap: 10px;
+        margin-bottom: 10px;
+    }
+    .subjects .papers {
+        gap: 22px 28px;
+    }
+    .subjects .papers .of2 {
+        grid-column: span 6;
+    }
+    .subjects .papers .of3 {
+        grid-column: span 9;
+    }
+    .subjects .posters {
+        gap: 14px;
+    }
+    .papers .poster {
+        height: clamp(180px, (100dvh - 292px) / 2, 400px);
+        border-radius: 20px;
+        transition: transform 0.25s var(--ease);
+    }
+    .papers .poster:hover {
+        transform: translateY(-3px);
+    }
+    .papers .posterText {
+        inset: auto 18px 20px;
+        gap: 4px;
+    }
+    .papers .posterText strong {
+        font-size: 1.1875rem;
+    }
+    .papers .posterText small {
+        font-size: 0.9375rem;
+    }
+    .papers .posterDue,
+    .papers .posterTick {
+        top: 14px;
+        right: 14px;
+    }
+    .subjects .search,
+    .subjects .search ~ .chapterList,
+    .subjects .search ~ .sectionTitle {
+        width: min(760px, 100%);
+        margin-inline: auto;
+    }
+
+    /* ── One subject: its painting, what to do now, and the book itself on a sheet ────────────────────────── */
+    .planner:has(.within) main {
+        padding: 0;
+    }
+    .subject:not(.chapter) {
+        --fresh: var(--mint);
+        --fading: #f0b44c;
+        --unread: rgba(255, 255, 255, 0.3);
+        display: flex;
+        min-height: 100dvh;
+        padding: 88px 0 32px;
+    }
+    .subject .place {
+        position: static;
+        height: auto;
+        margin: 0;
+        overflow: visible;
+    }
+    .subject .subjectBar,
+    .subject .subjectBar.solid {
+        inset: 0 var(--side) auto;
+        gap: 10px;
+        justify-content: flex-end;
+        padding: 22px 0 0;
+        background: none;
+        pointer-events: none;
+    }
+    .subject .subjectBar strong {
+        display: none;
+    }
+    .subject .subjectBar .icon,
+    .subject .subjectBar.solid .icon {
+        width: 46px;
+        height: 46px;
+        color: #18211c;
+        background: rgba(255, 255, 255, 0.88);
+        pointer-events: auto;
+    }
+    .subject .subjectBar .icon:first-child {
+        margin-right: auto;
+    }
+    .subject .placeText {
+        position: fixed;
+        inset: 22px auto auto calc(var(--side) + 60px);
+        z-index: 2;
+        display: flex;
+        flex-direction: column-reverse;
+        justify-content: center;
+        min-height: 46px;
+        max-width: calc(50vw - var(--side) - 250px);
+        color: var(--on-art);
+    }
+    .subject .placeText h1 {
+        margin: 0;
+        font-size: 1.125rem;
+        letter-spacing: -0.01em;
+    }
+    .subject .placeText small {
+        font-size: 0.875rem;
+        color: var(--on-art);
+    }
+    .subject .subjectLists {
+        position: static;
+        flex: 1;
+        grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+        gap: 18px;
+        height: calc(100dvh - 108px);
+        margin: 0;
+    }
+    /* What to do next is one line along the bottom; the page above it belongs to the panels. */
+    .subject .doNow {
+        grid-area: 2 / 1;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 2px 14px;
+        min-height: 60px;
+    }
+    .subject .doNow h2 {
+        grid-column: 1 / 3;
+        display: block;
+        max-width: none;
+        padding: 0;
+        font-size: clamp(1.625rem, 2vw, 2.25rem);
+        line-height: 1.2;
+        letter-spacing: -0.025em;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .subject .doNow p,
+    .subject .doNow small {
+        grid-row: 2;
+        margin: 0;
+        font-size: 1rem;
+    }
+    .subject .doNow small {
+        color: rgba(255, 255, 255, 0.86);
+    }
+    .subject .doNow small::first-letter {
+        text-transform: uppercase;
+    }
+    .subject .doNow .primary {
+        grid-area: 1 / 3 / 3 / 4;
+        margin: 0;
+    }
+    /* Three ways in, in the same place as the menu and in the same order as the panels under them. */
+    .doors {
+        position: fixed;
+        z-index: 3;
+        top: 20px;
+        left: 50%;
+        display: flex;
+        gap: 2px;
+        padding: 4px;
+        border-radius: 25px;
+        background: var(--glass);
+        box-shadow: var(--glass-line);
+        backdrop-filter: blur(14px);
+        transform: translateX(-50%);
+    }
+    .doors button {
+        gap: 7px;
+        min-height: 42px;
+        padding: 0 18px;
+        border-radius: 21px;
+        font-size: 1rem;
+        font-weight: 500;
+        color: var(--on-art);
+        background: none;
+    }
+    .doors button:hover {
+        background: rgba(255, 255, 255, 0.3);
+    }
+    .doors small {
+        font-size: 0.875rem;
+        font-weight: 400;
+        color: inherit;
+        opacity: 0.75;
+    }
+    .doors [aria-pressed='true'] {
+        color: #18211c;
+        background: rgba(255, 255, 255, 0.92);
+    }
+    .doors [aria-pressed='true'] small {
+        color: rgba(24, 33, 28, 0.7);
+    }
+    .panels {
+        grid-area: 1 / 1;
+        display: flex;
+        align-items: stretch;
+        justify-content: flex-end;
+        gap: 14px;
+        min-width: 0;
+        min-height: 0;
+    }
+    .sidePanel {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        border-radius: 26px;
+        color: var(--ink);
+        background: var(--paper);
+        box-shadow: 0 18px 50px rgba(6, 20, 17, 0.28);
+        animation: slide 0.32s var(--ease);
+    }
+    .sidePanel:only-child {
+        max-width: 700px;
+    }
+    @keyframes slide {
+        from {
+            opacity: 0;
+            transform: translateX(28px);
+        }
+    }
+    .sidePanel > header {
+        position: static;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: auto;
+        min-height: 72px;
+        padding: 0 16px 0 28px;
+    }
+    .sidePanel > header h2 {
+        margin: 0 auto 0 0;
+        font-size: 1.25rem;
+    }
+    .panelBody {
+        flex: 1;
+        min-height: 0;
+        padding: 0 14px 20px;
+        overflow-y: auto;
+    }
+    .panelBody .notesText {
+        padding: 6px 14px 24px;
+    }
+    .panelBody > .none {
+        margin: 0;
+        padding: 0 14px;
+    }
+    .sidePanel > .chapter,
+    .sidePanel .chapterWork {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        width: auto;
+        height: auto;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        border-radius: 0;
+        box-shadow: none;
+    }
+    .sidePanel .sheetHead {
+        padding: 22px 16px 14px 28px;
+    }
+    .sidePanel .sheetHead .icon {
+        margin: 0;
+    }
+    .sidePanel .chapterWork > .notesText,
+    .sidePanel .chapterWork > .none {
+        padding: 6px 28px 24px;
+    }
+    .sidePanel .chapterDock {
+        padding: 14px 20px 20px;
+    }
+    /* Mistakes answered in the panel */
+    dialog.runPanel {
+        position: static;
+        display: flex;
+        flex: 1;
+        width: auto;
+        max-width: none;
+        height: auto;
+        max-height: none;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        color: inherit;
+        background: none;
+        box-shadow: none;
+        animation: none;
+    }
+    dialog.runPanel .run {
+        background: none;
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+    }
+    dialog.runPanel :is(.runTop, .runBody, .runDock) {
+        width: 100%;
+        margin: 0;
+        padding-inline: 28px;
+    }
+    dialog.runPanel .runTop {
+        flex-direction: row-reverse;
+        min-height: 72px;
+        padding-right: 16px;
+    }
+    dialog.runPanel .runTop .icon {
+        background: none;
+        box-shadow: none;
+    }
+    dialog.runPanel .runTop .meter {
+        max-width: none;
+        margin: 0 8px 0 0;
+    }
+    dialog.runPanel .runTop small {
+        order: 1;
+        margin-right: 14px;
+    }
+    dialog.runPanel .runBody {
+        flex: 1;
+        min-height: 0;
+        padding-block: 12px 24px;
+        overflow-y: auto;
+    }
+    dialog.runPanel .runDock {
+        position: static;
+        padding-block: 14px 20px;
+        border-top: 1px solid var(--rule);
+        background: none;
+    }
+    .missedList {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .missedList button {
+        width: 100%;
+        gap: 16px;
+        min-height: 68px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        text-align: left;
+        background: none;
+    }
+    .missedList button:hover {
+        background: var(--wash);
+    }
+    .missedList small {
+        display: block;
+        margin-top: 3px;
+        color: var(--ink-2);
+    }
+    .missedList svg {
+        color: var(--ink-3, var(--ink-2));
+    }
+    .sidePanel > footer {
+        padding: 14px 20px 20px;
+        border-top: 1px solid var(--rule);
+    }
+    /* The page's one green button is along the bottom. */
+    .sidePanel > footer .primary,
+    .sidePanel .chapterDock .primary {
+        color: var(--ink);
+        background: var(--wash);
+        box-shadow: none;
+    }
+    .sidePanel > footer .primary {
+        width: 100%;
+        min-height: 56px;
+        border-radius: 18px;
+    }
+
+    /* The book's chapters, one line each */
+    .sidePanel .bookList button {
+        min-height: 52px;
+        padding: 8px 14px;
+        border-radius: 14px;
+    }
+    .sidePanel .bookList button:hover {
+        background: var(--wash);
+    }
+    .sidePanel .bookList [aria-current] {
+        background: var(--wash-2);
+        font-weight: 600;
+    }
+    .sidePanel .bookList .number {
+        align-self: center;
+    }
+    .sidePanel .bookList .grow {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 14px;
+    }
+    .sidePanel .bookList .grow small {
+        flex: none;
+        margin: 0;
+        font-weight: 400;
+    }
+    .sidePanel .fadingWord {
+        display: none; /* the amber dot says it */
+    }
+    .sidePanel .bookList button:not(:has(.grip)) {
+        padding-right: 39px;
+    }
+    /* A chapter is a sheet of paper; the painting stays on the subject's own page. */
+    .chapter .place,
+    .chapter .subjectBar .icon:not(:first-child) {
+        display: none;
+    }
+    .chapter .subjectBar .icon:first-child {
+        background: var(--paper) !important;
+        color: var(--ink) !important;
+        box-shadow: var(--lift);
+    }
+    .chapterWork {
+        display: flex;
+        flex-direction: column;
+        width: min(860px, 100% - 140px);
+        height: calc(100dvh - 44px);
+        margin: 22px auto;
+        padding: 32px 0 0;
+        overflow: hidden;
+        border-radius: 24px;
+        background: var(--paper);
+        box-shadow: var(--lift);
+    }
+    .sheetHead {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 0 36px 18px;
+        position: static;
+        width: auto;
+    }
+    .sheetHead h2 {
+        margin-top: 2px;
+        font-size: 1.625rem;
+    }
+    .sheetHead .recallToggle {
+        min-height: 40px;
+        border-radius: 20px;
+    }
+    .sheetHead .glyphDot {
+        fill: currentColor;
+    }
+    .sheetHead .icon {
+        margin: -2px -10px 0 0;
+    }
+    .chapterWork > .notesText,
+    .chapterWork > .none {
+        flex: 1;
+        min-height: 0;
+        margin: 0;
+        padding: 6px 36px 24px;
+        overflow-y: auto;
+        align-content: start;
+    }
+    .chapterDock {
+        position: static;
+        padding: 14px 36px 30px;
+        background: none;
+        border-top: 1px solid var(--rule);
+    }
+    .chapterDock button {
+        flex: 1;
+    }
+    .mistakesButton {
+        background: var(--wash);
+        box-shadow: none;
+    }
+
+    /* ── What a button opens drops down from that button ─────────────────────────────────────── */
+    dialog.drop {
+        width: min(380px, 100%);
+        max-height: calc(100dvh - var(--top) - 20px);
+        margin: var(--top) var(--right) auto auto;
+        padding: 20px 22px;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.34);
+        transform-origin: 100% 0;
+        animation: drop 0.2s var(--ease);
+    }
+    dialog.drop::backdrop {
+        background: none;
+    }
+    dialog.drop h2 {
+        font-size: 1.125rem;
+    }
+    dialog.drop .dayTime {
+        gap: 16px;
+    }
+    @keyframes drop {
+        from {
+            opacity: 0;
+            transform: scale(0.94);
+        }
+    }
+
+    /* ── Work ────────────────────────────────────────────────────────────────────────────────── */
+    dialog.workspace,
+    dialog.workspace.bare,
+    dialog .workHeader,
+    dialog .run {
+        background: var(--bg);
+    }
+    .workBody {
+        width: min(760px, 100% - 2 * var(--side));
+    }
+    dialog .workHeader {
+        padding: 14px var(--side) 0;
+    }
+    dialog .workHeader > .icon {
+        margin: 0;
+        background: var(--paper);
+        box-shadow: var(--lift);
+    }
+    /* Studying: one sheet in the middle of the painting. The question heads it, the work scrolls under it and the
+       buttons close it. */
+    dialog .focus {
+        position: relative;
+        isolation: isolate;
+        --half: 470px;
+        --lid: max(28px, (100dvh - 940px) / 2); /* a tall screen shows more painting, not an emptier sheet */
+        --edge: calc(50% - min(var(--half), 50% - var(--side)));
+        grid-template: calc(var(--lid) + 72px) auto minmax(0, 1fr) auto var(--lid) / min(940px, 100%);
+        justify-content: center;
+        padding: 0 var(--side);
+        overflow: clip;
+        background: #12261d;
+    }
+    dialog .focus::before {
+        content: '';
+        position: absolute;
+        inset: var(--lid) var(--edge);
+        z-index: -1;
+        border-radius: 26px;
+        background: var(--paper);
+    }
+    dialog .stage {
+        position: static;
+        grid-area: 2 / 1;
+        max-height: 40dvh;
+        margin: 0;
+        padding: 32px 44px 18px;
+        overflow-y: auto;
+        border-radius: 0;
+        color: var(--ink);
+        background: var(--paper);
+        isolation: auto;
+    }
+    dialog .stage > .cover {
+        object-position: 50% 60%;
+    }
+    dialog .stage::before {
+        background: linear-gradient(rgba(6, 20, 17, 0) 30%, rgba(6, 20, 17, 0.42));
+    }
+    /* The sheet's own top row: back and the chapter, the steps, the time. */
+    dialog .stageTop {
+        position: absolute;
+        inset: var(--lid) var(--edge) auto;
+        height: 72px;
+        padding: 0 24px 0 20px;
+        border-bottom: 1px solid var(--rule);
+        border-radius: 26px 26px 0 0;
+        background: var(--paper);
+    }
+    dialog .stage .stageTop > .icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        color: var(--ink);
+        background: none;
+        backdrop-filter: none;
+    }
+    dialog .stage .stageTop > .icon:hover {
+        background: var(--wash);
+    }
+    dialog .stage .stageTop > .clock {
+        color: var(--ink-2);
+        background: none;
+        box-shadow: none;
+        backdrop-filter: none;
+        font-size: 1rem;
+    }
+    dialog .stage .stageTop > .clock:hover {
+        color: var(--ink);
+        background: var(--wash);
+    }
+    dialog .stage .stageTop .sync {
+        margin-left: auto;
+        color: var(--ink-2);
+    }
+    dialog .where,
+    dialog .mcqRound .bigAsk {
+        position: absolute;
+        z-index: 1;
+        top: var(--lid);
+        left: calc(var(--edge) + 70px);
+        display: flex;
+        align-items: center;
+        flex-wrap: nowrap;
+        height: 72px;
+        max-width: calc(min(var(--half), 50vw - var(--side)) - 218px);
+        overflow: hidden;
+        font-size: 1rem;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+        color: var(--ink);
+    }
+    dialog .stage .where button {
+        flex: none;
+        margin: 0;
+        font-size: 0.875rem;
+        font-weight: 400;
+        opacity: 1;
+        color: var(--ink-2);
+    }
+    dialog .bars {
+        position: absolute;
+        z-index: 1;
+        top: calc(var(--lid) + 14px);
+        left: 50%;
+        gap: 2px;
+        margin: 0;
+        padding: 4px;
+        border-radius: 22px;
+        background: var(--wash);
+        transform: translateX(-50%);
+    }
+    dialog .bars button {
+        align-items: center;
+        justify-content: center;
+        min-width: 84px;
+        min-height: 36px;
+        padding: 0 16px;
+        border-radius: 18px;
+        font-size: 0.9375rem;
+        color: var(--ink-2);
+    }
+    dialog .bars button:not(:disabled, [aria-current]):hover {
+        color: var(--ink);
+    }
+    dialog .bars [aria-current] {
+        color: var(--on-go);
+        background: var(--go);
+    }
+    dialog .bars i {
+        display: none;
+    }
+    dialog .stageText {
+        gap: 10px;
+        padding: 0;
+    }
+    dialog .bigAsk,
+    dialog .bigAsk[data-long] {
+        color: var(--ink);
+        font-size: 1.625rem;
+        line-height: 1.26;
+        letter-spacing: -0.018em;
+    }
+    dialog .bigAsk[data-long] {
+        font-size: 1.3125rem;
+        line-height: 1.36;
+    }
+    dialog textarea.bigAsk,
+    dialog .stage .pageEdit input {
+        color: var(--ink);
+        background: var(--wash);
+    }
+    dialog textarea.bigAsk::placeholder,
+    dialog .askMeta .marks {
+        color: var(--ink-2);
+    }
+    dialog .pageEdit [role='alert'] {
+        color: var(--alert);
+    }
+    dialog .askMeta:empty {
+        display: none;
+    }
+    dialog .stage .askTools {
+        background: var(--wash);
+    }
+    dialog .stage :is(.askTools, .pageEdit) button {
+        color: var(--ink);
+    }
+    dialog .sheet {
+        display: contents;
+    }
+    dialog .sheetBody {
+        grid-area: 3 / 1;
+        width: 100%;
+        padding: 24px 44px;
+        border-top: 1px solid var(--rule);
+        background: var(--paper);
+        container-type: inline-size;
+        animation: none;
+    }
+    dialog .sheetBody > * {
+        animation: arrive 0.36s var(--ease);
+    }
+    dialog .dock {
+        grid-area: 4 / 1;
+        width: 100%;
+        padding: 16px 44px 28px;
+        border-radius: 0 0 26px 26px;
+        border-top: 1px solid var(--rule);
+        background: var(--paper);
+    }
+    /* The picture explains; it should not shout over the reading. */
+    dialog .picCompare {
+        background: var(--wash);
+    }
+    dialog .picHead {
+        color: var(--ink);
+        background: none;
+        border-bottom: 1px solid var(--rule);
+    }
+    dialog .answerDock:empty {
+        display: block;
+        min-height: 26px;
+        padding: 0;
+        border: 0;
+    }
+    /* A question with options carries its own heading. */
+    dialog .mcqRound .stage {
+        max-height: none;
+        padding: 0;
+        overflow: visible;
+        background: none;
+    }
+    dialog .mcqRound .sheetBody {
+        padding-top: 32px;
+        border: 0;
+    }
+    dialog .mcqText h3 {
+        font-size: 1.4375rem;
+        font-weight: 600;
+        line-height: 1.38;
+    }
+    dialog .answerDock .primary {
+        flex: 1;
+        min-height: 56px;
+        border-radius: 18px;
+    }
+    dialog .run .options button {
+        background: var(--paper);
+    }
+    dialog .run .options button:hover:not(:disabled) {
+        background: var(--go-soft);
+    }
+    /* Mistakes, on the same column */
+    .runTop,
+    .runBody,
+    .runDock {
+        width: min(880px, 100% - 2 * var(--side));
+    }
+    .runTop {
+        min-height: 88px;
+        padding: 0;
+    }
+    .runTop .icon {
+        width: 46px;
+        height: 46px;
+        margin: 0;
+        background: var(--paper);
+        box-shadow: var(--lift);
+    }
+    .runTop .meter {
+        max-width: 320px;
+        margin: 0 auto;
+    }
+    .runBody {
+        padding-top: clamp(4px, 4dvh, 44px);
+    }
+    .runEnd {
+        width: min(640px, 100% - 2 * var(--side));
+    }
+    .runDock .primary {
+        min-height: 56px;
+        border-radius: 18px;
+    }
+}
+@media (min-width: 900px) and (prefers-color-scheme: dark) {
+    .daily .cover,
+    dialog .stage > .cover,
+    .subject .place .cover,
+    .papers .cover {
+        filter: brightness(0.9);
+    }
+}
+@media (min-width: 900px) and (max-width: 1080px) {
+    .planner:has(.daily) nav button {
+        padding: 0 15px;
+    }
+    .bar nav .navIcon {
+        display: none;
+    }
+    .schedule .planText small {
+        display: none; /* the picture says which subject; there is no room for both */
+    }
+    .daily .weekMarks {
+        gap: 4px;
+    }
+    .daily .weekMarks li {
+        min-width: 28px;
+        height: 28px;
+    }
+}
+/* Room for two columns: the question and what helps on the left, the work on the right, one sheet. */
+@media (min-width: 1200px) {
+    dialog .focus {
+        --half: 780px;
+        grid-template-columns: minmax(380px, 5fr) minmax(0, 9fr);
+        justify-content: stretch;
+        padding: 0 var(--edge);
+    }
+    dialog .stage,
+    dialog .mcqRound .stage {
+        display: flex;
+        grid-area: 2 / 1 / 5 / 2;
+        max-height: none;
+        padding: 30px 32px 28px 36px;
+        overflow-y: auto;
+        border-right: 1px solid var(--rule);
+        border-radius: 0 0 0 26px;
+        background: var(--paper);
+    }
+    dialog .stageText {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        width: 100%;
+    }
+    dialog .stageText > .bigAsk {
+        max-width: none;
+    }
+    dialog .bigAsk {
+        font-size: 1.4375rem;
+        line-height: 1.32;
+    }
+    dialog .bigAsk[data-long] {
+        font-size: 1.1875rem;
+        line-height: 1.42;
+    }
+    dialog .askMeta {
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 0.9375rem;
+    }
+    dialog .sheetBody,
+    dialog .mcqRound .sheetBody {
+        grid-area: 2 / 2 / 4 / 3;
+        padding: 30px 40px 24px;
+        border: 0;
+    }
+    dialog .dock {
+        grid-area: 4 / 2;
+        padding: 16px 40px 26px;
+        border-radius: 0 0 26px 0;
+    }
+    dialog .beside {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 18px;
+        margin-top: 18px;
+        animation: arrive 0.36s var(--ease);
+    }
+    dialog .mcqRound .beside {
+        margin: 0;
+    }
+    dialog .beside .margins,
+    dialog .beside .shortNote {
+        flex: 1;
+        margin: 0;
+    }
+    dialog .beside .margins,
+    dialog .beside .shortNote textarea {
+        min-height: 160px;
+        padding: 16px 18px;
+        border: 0;
+        border-radius: 18px;
+        background: var(--wash);
+        resize: none;
+    }
+    dialog .beside .shortNote {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 0;
+        border: 0;
+        background: none;
+    }
+    dialog .beside .shortNote textarea {
+        flex: 0 1 320px;
+    }
+    dialog .beside .lastTime {
+        margin: 0;
+    }
+    .answerPlan {
+        margin: 6px 0 0;
+        padding: 0;
+        list-style: none;
+    }
+    .answerPlan li {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 2px 12px;
+        padding: 0 0 22px 20px;
+        border-left: 2px solid var(--rule);
+        color: var(--ink-2);
+    }
+    .answerPlan li:last-child {
+        padding-bottom: 4px;
+    }
+    .answerPlan [data-here] {
+        border-color: var(--go);
+    }
+    .answerPlan [data-here] b {
+        color: var(--ink);
+    }
+    .answerPlan [data-done] {
+        border-color: var(--go-soft);
+    }
+    .answerPlan b {
+        font-weight: 600;
+    }
+    .answerPlan p {
+        grid-column: 1 / -1;
+        margin: 0;
+        font-size: 0.9375rem;
+        line-height: 1.45;
+    }
+    .recallCues ul {
+        margin: 12px 0 0;
+        padding: 0;
+        list-style: none;
+    }
+    .recallCues li {
+        padding: 11px 0;
+        border-top: 1px solid var(--rule);
+        color: var(--ink-2);
+    }
+    .roundDots {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: auto 0 0;
+        padding: 16px 0 0;
+        list-style: none;
+    }
+    .roundDots li {
+        display: grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        font-size: 0.875rem;
+        color: var(--ink-2);
+        background: var(--wash);
+    }
+    .roundDots [aria-current] {
+        box-shadow: inset 0 0 0 1.5px var(--go);
+        color: var(--ink);
+    }
+    .roundDots [data-right='true'] {
+        color: var(--go);
+        background: var(--go-soft);
+    }
+    .roundDots [data-right='false'] {
+        color: var(--alert);
+    }
+    .roundDots svg {
+        width: 16px;
+        height: 16px;
+    }
+    /* Notes are written on the sheet itself, as the answer is: a line above them, no box around them. */
+    dialog .beside .margins,
+    dialog .beside .shortNote textarea {
+        min-height: 160px;
+        padding: 0;
+        border-radius: 0;
+        background: none;
+        line-height: 1.6;
+    }
+    dialog .beside .margins,
+    dialog .beside .shortNote {
+        padding: 20px 0 0;
+        border-top: 1px solid var(--rule);
+    }
+    dialog .beside .margins:focus,
+    dialog .beside .shortNote textarea:focus {
+        outline: 0;
+        box-shadow: none;
+    }
+    dialog .sheetBody :is(.picHead, .picRow) {
+        padding-block: 12px;
+    }
+}
+
+/* A big monitor: the same sheet, larger with larger words, not a small one lost in the middle. */
+@media (min-width: 1700px) and (min-height: 960px) {
+    dialog .focus {
+        --half: 880px;
+        --lid: max(28px, (100dvh - 1130px) / 2);
+    }
+    dialog .sheetBody,
+    dialog .dock,
+    dialog .mcqRound .beside {
+        zoom: 1.18;
+    }
+    dialog .stage,
+    dialog .mcqRound .stage {
+        padding: 36px 40px 32px 44px;
+    }
+    dialog .bigAsk {
+        font-size: 1.625rem;
+    }
+    dialog .bigAsk[data-long] {
+        font-size: 1.4375rem;
+    }
+    dialog .sheetBody .explain {
+        gap: 26px;
+    }
+    dialog .beside {
+        gap: 24px;
+        margin-top: 24px;
+    }
+    dialog .beside,
+    dialog .beside :is(textarea, .answerPlan p, .shortNote b) {
+        font-size: 1.1875rem;
+    }
+}

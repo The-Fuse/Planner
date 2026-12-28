@@ -37,7 +37,7 @@ router = APIRouter(prefix="/api/study", dependencies=[Depends(authorize)])
 Subject = Literal["Western Philosophy", "Indian Philosophy", "Geography", "History",
                   "Polity", "Economy", "Ethics", "Art & Culture"]
 Page = conint(ge=0, le=100000)
-Minutes = conint(ge=0, le=180)
+Minutes = conint(ge=0, le=600)
 Text = constr(max_length=25000)
 
 
@@ -79,6 +79,7 @@ class Entry(Draft):
     practice: Optional[bool] = None
     weekly: Optional[bool] = None
     bankId: Optional[constr(min_length=1, max_length=100)] = None
+    fromNotes: Optional[bool] = None
 
 
 class ReviewDraft(BaseModel):
@@ -164,6 +165,10 @@ class Workspace(BaseModel):
     assessments: conlist(Assessment, max_items=12) = Field(default_factory=list)
     rotation: conlist(Subject, min_items=1, max_items=12)
     turn: Page
+    # Finished subjects that get a daily revision slot. Older plans omit it.
+    revise: conlist(Subject, max_items=8) = Field(default_factory=lambda: ["Polity", "Economy"])
+    # A chapter kept for revision on one day. Older plans omit it.
+    planned: Dict[constr(regex=r"^\d{4}-\d\d-\d\d$"), Topic] = Field(default_factory=dict)
 
 
 class Save(BaseModel):

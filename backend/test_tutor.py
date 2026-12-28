@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -40,6 +41,7 @@ class TutorTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.enterContext(patch.object(tutor, "PATH", Path(tmp.name) / "account.json"))
         self.enterContext(patch.dict(os.environ, PLANNER_LOCAL="1", PLANNER_ACCESS_KEY="", OPENAI_API_KEY="never"))
+        tutor.MODEL.clear()
         app = FastAPI()
         app.include_router(tutor.router)
         self.client = LocalClient(app)
@@ -158,3 +160,33 @@ class TutorTests(unittest.TestCase):
             stream.iter_lines.return_value.append('data: {"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}')
             self.assertEqual(429,self.client.post(BASE+"review",json=SAMPLE).status_code)
             self.assertEqual(3,api.stream.call_count)
+
+    def test_live_reply(self):
+        self.start()
+        self.finish()
+        live=dict(SAMPLE,live=True)
+        delta='data: {"type":"response.output_text.delta","delta":"%s"}'
+        with patch.object(tutor.httpx,"Client") as transport:
+            api=transport.return_value.__enter__.return_value
+            api.get.return_value=self.result({"models":[{"visibility":"list","slug":"demo-model"}]})
+            stream=api.stream.return_value.__enter__.return_value
+            stream.iter_lines.return_value=[delta%"Why",delta%" so?",'data: {"type":"response.completed"}']
+            reply=self.client.post(BASE+"review",json=live)
+            self.assertEqual("no-store",reply.headers["cache-control"])
+            self.assertEqual([{"model":"demo-model"},{"text":"Why"},{"text":" so?"},{"done":True}],
+                             [json.loads(line) for line in reply.text.splitlines()])
+            stream.iter_lines.return_value=[delta%"Half"]
+            last=json.loads(self.client.post(BASE+"review",json=live).text.splitlines()[-1])
+            self.assertIn("error",last)
+            self.assertEqual(1,api.get.call_count)
+            stream.is_success=False
+            stream.status_code=429
+            self.assertEqual(429,self.client.post(BASE+"review",json=live).status_code)
+            self.assertFalse(tutor.MODEL)
+            self.assertFalse(tutor.GUARD.locked())
+            stream.is_success=True
+            lines=tutor.review(tutor.Review(**live)).body_iterator
+            self.assertTrue(tutor.GUARD.locked())
+            asyncio.run(lines.aclose())
+            del lines
+            self.assertFalse(tutor.GUARD.locked())

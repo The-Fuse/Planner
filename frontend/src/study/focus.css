@@ -1,0 +1,1273 @@
+/* The study page. The question sits on its painting and never moves; the work slides past beside it. */
+dialog.workspace.bare {
+    padding: 0;
+    overflow: hidden;
+    background: var(--paper);
+}
+dialog .focus {
+    display: grid;
+    grid-template-columns: minmax(340px, 38%) minmax(0, 1fr);
+    height: 100dvh;
+}
+
+/* The question */
+dialog .stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    margin: 12px 0 12px 12px;
+    border-radius: 28px;
+    overflow: hidden;
+    color: #fff;
+    background: #12261d;
+    isolation: isolate;
+}
+dialog .stage > .cover {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 66% 50%;
+    animation: settle 1.4s var(--ease);
+}
+dialog .stage::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(
+        rgba(10, 26, 19, 0.45),
+        rgba(10, 26, 19, 0.05) 18%,
+        rgba(10, 26, 19, 0.12) 34%,
+        rgba(10, 26, 19, 0.82) 62%,
+        rgba(10, 26, 19, 0.95)
+    );
+}
+dialog[data-settled] .stage > .cover {
+    animation: none;
+}
+@keyframes settle {
+    from {
+        transform: scale(1.06);
+    }
+}
+dialog .stageTop {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px;
+}
+dialog .stage :is(.icon, .clock, .pyqChip, .where button) {
+    color: #fff;
+}
+dialog .stageTop > :is(.icon, .clock) {
+    min-height: 44px;
+    border-radius: 22px;
+    background: rgba(10, 26, 19, 0.42);
+    backdrop-filter: blur(12px);
+}
+dialog .stageTop .clock {
+    margin-left: auto;
+    padding: 0 16px;
+    font-variant-numeric: tabular-nums;
+}
+dialog .stageTop .sync {
+    color: #fff;
+}
+dialog .stageText {
+    display: grid;
+    gap: 14px;
+    padding: 0 28px 26px;
+}
+dialog .where {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 10px;
+    margin: 0;
+    font-size: 0.9375rem;
+    color: rgba(255, 255, 255, 0.82);
+}
+dialog .where button {
+    min-height: 44px;
+    margin: -10px 0;
+    font-size: inherit;
+    font-weight: 450;
+    opacity: 0.72;
+}
+dialog .where button:hover {
+    opacity: 1;
+    text-decoration: underline;
+}
+dialog .pageEdit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+dialog .pageEdit input {
+    appearance: textfield;
+    width: 72px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 8px;
+    text-align: center;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.16);
+}
+dialog .pageEdit input::-webkit-inner-spin-button {
+    display: none;
+}
+dialog .pageEdit [role='alert'] {
+    color: #ffd0c9;
+}
+dialog .bigAsk {
+    margin: 0;
+    font-size: clamp(1.5rem, 2.3vw, 2.125rem);
+    font-weight: 650;
+    line-height: 1.22;
+    letter-spacing: -0.015em;
+    text-wrap: pretty;
+    color: #fff;
+    animation: arrive 0.36s var(--ease);
+}
+dialog .bigAsk[data-long] {
+    font-size: clamp(1.25rem, 1.7vw, 1.5rem);
+    line-height: 1.32;
+}
+dialog textarea.bigAsk {
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.14);
+    resize: none;
+}
+dialog textarea.bigAsk::placeholder {
+    color: rgba(255, 255, 255, 0.55);
+}
+dialog .askMeta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    min-height: 44px;
+}
+dialog .askMeta .marks {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.86);
+}
+dialog .askTools {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    border-radius: 22px;
+    background: rgba(255, 255, 255, 0.13);
+}
+dialog .pyqChip {
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+dialog .pyqChip[data-busy] {
+    animation: think 1.3s infinite ease-in-out;
+}
+dialog .bars {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 4px 0 0;
+    padding: 0;
+}
+dialog .bars button {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-align: left;
+    color: rgba(255, 255, 255, 0.66);
+}
+dialog .bars button:disabled {
+    opacity: 1;
+}
+dialog .bars [aria-current] {
+    color: #fff;
+    font-weight: 700;
+}
+dialog .bars i {
+    display: block;
+    height: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.26);
+}
+dialog .bars i b {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: #fff;
+    transform-origin: left;
+    transition: transform 0.6s var(--ease);
+}
+
+/* The work */
+dialog .sheet {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    container-type: inline-size;
+    overflow-x: clip; /* the step slides in from the side */
+}
+dialog .sheetBody {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    min-height: 0;
+    width: min(760px, 100%);
+    margin: 0 auto;
+    padding: 34px 36px 20px;
+    overflow-y: auto;
+    animation: slide 0.42s var(--ease);
+}
+@keyframes slide {
+    from {
+        opacity: 0;
+        transform: translateX(36px);
+    }
+}
+@keyframes arrive {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+}
+dialog .sheetBody > * {
+    flex: none;
+    margin: 0;
+}
+/* Writing is on the page itself: no box, just room. */
+dialog .sheetBody > textarea {
+    flex: 1 0 160px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    outline: none;
+    resize: none;
+    font-size: 1.125rem;
+    line-height: 1.65;
+}
+dialog .sheetBody > textarea.margins {
+    padding-top: 20px;
+    border-top: 1px solid var(--rule);
+}
+dialog .sheetBody > textarea.page {
+    font-size: 1.1875rem;
+    line-height: 1.75;
+}
+dialog .lastTime,
+dialog .checkLine {
+    display: flex;
+    gap: 10px;
+    margin: 0;
+}
+dialog :is(.lastTime, .checkLine) svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--go);
+}
+dialog .focus .tutor,
+dialog .focus .handoff {
+    margin: 0;
+}
+dialog .focus .tutor .context {
+    display: none;
+}
+dialog .focus .mine {
+    border: 0;
+}
+dialog .shortNote {
+    display: grid;
+    gap: 8px;
+    padding: 0;
+}
+dialog .shortNote textarea {
+    min-height: 92px;
+    margin: 0;
+    field-sizing: content;
+    resize: none;
+}
+
+/* The dock: ask on the left, the next step on the right. It never moves. */
+dialog .dock {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: min(760px, 100%);
+    margin: 0 auto;
+    padding: 12px 36px 24px;
+}
+dialog .dock .primary {
+    flex: none;
+    min-width: 132px;
+    min-height: 52px;
+    border-radius: 26px;
+}
+/* The verdict is the way on, so it waits in the bar however long the correction is. */
+dialog .dock .verdict {
+    flex: 1;
+}
+dialog .dock .verdict button {
+    min-height: 56px;
+    padding-block: 7px;
+    line-height: 1.3;
+}
+dialog .hintButton {
+    min-height: 52px;
+    padding: 0 20px;
+    border-radius: 26px;
+    background: var(--wash);
+    font-weight: 600;
+}
+dialog .hintButton svg {
+    color: var(--go);
+}
+dialog .tally {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 8px 0 auto;
+    font-variant-numeric: tabular-nums;
+}
+dialog .tally .meter {
+    width: 110px;
+}
+dialog .tally .meter i {
+    transition: width 0.3s var(--ease);
+}
+dialog .askBar {
+    display: flex;
+    align-items: center;
+    border-radius: 16px;
+    background: var(--wash);
+}
+dialog .askBar:focus-within {
+    outline: 2px solid var(--go);
+}
+dialog .askBar input {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 12px 0;
+    background: none;
+    outline: none;
+}
+dialog .onePage .askBar .send:not(:disabled) {
+    color: var(--go);
+}
+dialog .attached {
+    max-width: 100%;
+    margin-top: 10px;
+    overflow: hidden;
+}
+dialog .attached svg {
+    width: 16px;
+    flex: none;
+}
+dialog .dock .askBar {
+    flex: 1;
+    min-width: 0;
+    min-height: 52px;
+    padding: 0 4px;
+    border-radius: 26px;
+}
+dialog .askBar .icon {
+    color: var(--ink-2);
+}
+dialog .askBar .icon[aria-pressed='true'],
+dialog .askBar .send:not(:disabled) {
+    color: var(--go);
+}
+dialog .attached {
+    align-self: flex-start;
+}
+dialog article.reply {
+    position: relative;
+    display: grid;
+    gap: 12px;
+    animation: arrive 0.36s var(--ease);
+}
+dialog article.reply > .icon {
+    position: absolute;
+    top: -8px;
+    right: -10px;
+    color: var(--ink-2);
+}
+dialog .myAsk {
+    margin: 0;
+    padding-right: 40px;
+    font-weight: 650;
+}
+dialog .hintReply {
+    padding: 14px 48px 14px 18px;
+    border-radius: 18px;
+    background: var(--go-soft);
+}
+/* Centred on the first line of the hint, level with the card's corner. */
+dialog article.hintReply > .icon {
+    top: 5px;
+    right: 5px;
+}
+
+/* Reply text */
+.rich {
+    display: grid;
+    gap: 12px;
+    color: var(--ink);
+    line-height: 1.55;
+}
+.rich > * {
+    margin: 0;
+}
+.rich h4 {
+    margin-top: 4px;
+    font-size: 1.125rem;
+    font-weight: 650;
+}
+.rich p,
+dialog .rich p,
+dialog .idea,
+dialog .myAsk {
+    color: var(--ink);
+}
+.rich p {
+    white-space: pre-wrap;
+}
+.rich :is(ul, ol) {
+    display: grid;
+    gap: 8px;
+    padding: 0 0 0 22px;
+}
+.rich ul {
+    list-style: disc;
+}
+.rich ol {
+    list-style: decimal;
+}
+.rich li {
+    margin: 0;
+    padding: 0 0 0 2px;
+    border: 0;
+}
+.rich li::marker {
+    color: var(--go);
+    font-weight: 650;
+}
+.rich code {
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--wash);
+}
+
+/* The picture */
+dialog .explainStart {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 18px;
+    padding: 18px 20px;
+    border-radius: 24px;
+    background: var(--go-soft);
+    text-align: left;
+    transition: transform 0.25s var(--ease);
+}
+dialog .explainStart:hover {
+    transform: translateY(-2px);
+}
+dialog .explainStart > span:nth-child(2) {
+    flex: 1;
+}
+dialog .explainStart small {
+    display: block;
+    font-weight: 400;
+    color: var(--ink-2);
+}
+dialog .explainStart svg {
+    color: var(--go);
+}
+dialog .pic {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: var(--paper);
+    font-size: 1.875rem;
+    line-height: 1;
+}
+dialog .explain {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    animation: arrive 0.36s var(--ease);
+}
+dialog .explain.waiting {
+    min-height: 96px;
+    padding: 18px 24px;
+    border-radius: 24px;
+    background: var(--go-soft);
+}
+dialog .explain > * {
+    margin: 0;
+}
+dialog .idea {
+    font-size: 1.375rem;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    text-wrap: pretty;
+}
+dialog :is(.picChain, .picParts) {
+    padding: 26px 18px;
+    border-radius: 24px;
+    background: var(--go-soft);
+}
+dialog :is(.picChain, .picParts) ol {
+    list-style: none;
+    display: flex;
+    margin: 0;
+    padding: 0;
+}
+dialog :is(.picChain, .picParts) li {
+    position: relative;
+    flex: 1;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 12px;
+    min-width: 0;
+    margin: 0;
+    padding: 0 10px;
+    border: 0;
+    text-align: center;
+    animation: arrive 0.45s var(--ease) backwards;
+}
+dialog .picText {
+    display: grid;
+    gap: 4px;
+}
+dialog .picText b {
+    line-height: 1.25;
+}
+dialog .picText small {
+    line-height: 1.35;
+    color: var(--ink-2);
+}
+dialog .arrow {
+    position: absolute;
+    top: 30px;
+    left: 100%;
+    display: grid;
+    justify-items: center;
+    transform: translate(-50%, -50%);
+    color: var(--go);
+}
+dialog .arrow small {
+    position: absolute;
+    bottom: 100%;
+    max-width: 84px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.15;
+}
+dialog .picParts figcaption {
+    width: fit-content;
+    margin: 0 auto 26px;
+    padding: 10px 20px;
+    border-radius: 22px;
+    background: var(--go);
+    color: var(--on-go);
+    font-weight: 650;
+    position: relative;
+}
+dialog .picParts figcaption::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    width: 2px;
+    height: 26px;
+    background: var(--go);
+}
+dialog .picParts li::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--go);
+}
+dialog .picParts li:first-child::before {
+    left: 50%;
+}
+dialog .picParts li:last-child::before {
+    right: 50%;
+}
+dialog .picParts li {
+    padding-top: 14px;
+}
+dialog .picCompare {
+    display: grid;
+    overflow: hidden;
+    border-radius: 24px;
+    background: var(--go-soft);
+}
+dialog :is(.picHead, .picRow) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 20px;
+    padding: 14px 20px;
+}
+dialog [data-columns='3'] > :is(.picHead, .picRow) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+dialog .picHead {
+    background: var(--go);
+    color: var(--on-go);
+}
+dialog .picRow + .picRow {
+    border-top: 1px solid var(--rule);
+}
+dialog .picRow > small {
+    grid-column: 1 / -1;
+    font-weight: 600;
+    color: var(--go);
+}
+dialog .picRow p {
+    margin: 0;
+    line-height: 1.4;
+}
+dialog .picRow .who {
+    display: none;
+}
+dialog .asides {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 20px;
+}
+dialog .asides p {
+    margin: 0;
+    color: var(--ink-2);
+}
+dialog .asides b {
+    display: block;
+    color: var(--ink);
+}
+dialog .explainFoot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+}
+@container (max-width: 560px) {
+    dialog .picChain ol,
+    dialog .picParts ol {
+        flex-direction: column;
+        gap: 26px;
+    }
+    dialog :is(.picChain, .picParts) li {
+        grid-template-columns: 60px minmax(0, 1fr);
+        align-items: center;
+        justify-items: start;
+        gap: 14px;
+        padding: 0;
+        text-align: left;
+    }
+    dialog .arrow {
+        top: 100%;
+        left: 20px;
+        display: flex;
+        flex-direction: row-reverse;
+        align-items: center;
+        gap: 30px;
+        transform: translateY(2px);
+    }
+    dialog .arrow svg {
+        transform: rotate(90deg);
+    }
+    dialog .arrow small {
+        position: static;
+        max-width: none;
+        white-space: nowrap;
+    }
+    dialog .picParts li::before,
+    dialog .picParts figcaption::after {
+        display: none;
+    }
+    dialog .picParts figcaption {
+        margin: 0 0 22px;
+    }
+    dialog [data-columns='3'] > .picHead {
+        display: none;
+    }
+    dialog [data-columns='3'] > .picRow {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+    dialog [data-columns='3'] .who {
+        display: block;
+        font-weight: 650;
+    }
+}
+
+/* The checked copy: marks first, then my own lines with the evaluator's remarks beside them. */
+dialog .checked {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    animation: arrive 0.36s var(--ease);
+}
+dialog .checked :is(h3, p, ul, ol, dl, dd) {
+    margin: 0;
+}
+dialog .checked h3 {
+    font-size: 1.125rem;
+    font-weight: 650;
+}
+dialog .checked section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+dialog .checkedHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+dialog .checked small {
+    color: var(--ink-2);
+}
+dialog .score {
+    position: static;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    background: none;
+}
+dialog .scoreMark {
+    flex: none;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    width: 92px;
+    height: 92px;
+    border: 3px solid var(--alert);
+    border-radius: 50%;
+    color: var(--alert);
+    transform: rotate(-6deg);
+}
+dialog .scoreMark b {
+    font-size: 1.875rem;
+    font-weight: 700;
+    line-height: 1;
+}
+dialog .scoreMark small {
+    color: inherit;
+}
+dialog .score .idea {
+    margin-bottom: 4px;
+    font-size: 1.1875rem;
+}
+dialog .demand {
+    color: var(--ink-2);
+}
+dialog .demand b {
+    display: block;
+    color: var(--ink);
+}
+dialog .copy {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 24px;
+    padding: 20px;
+    border-radius: 20px;
+    background: var(--wash);
+}
+dialog .copyText {
+    white-space: pre-wrap;
+    line-height: 1.85;
+    color: var(--ink);
+}
+dialog .copy mark {
+    color: inherit;
+    background: none;
+    text-decoration: underline 2px var(--alert);
+    text-underline-offset: 5px;
+}
+dialog .copy mark[data-good] {
+    text-decoration-color: var(--go);
+}
+dialog .copy sup {
+    margin-left: 2px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 0;
+    color: var(--alert);
+}
+dialog .copy mark[data-good] sup {
+    color: var(--go);
+}
+dialog .remarks {
+    list-style: none;
+    display: grid;
+    align-content: start;
+    gap: 14px;
+    padding: 0;
+}
+dialog .remarks li {
+    display: flex;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    color: var(--ink);
+}
+dialog .remarks li > span {
+    flex: none;
+    font-weight: 700;
+    color: var(--alert);
+}
+dialog .remarks li[data-good] > span {
+    color: var(--go);
+}
+dialog .parts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 20px 24px;
+}
+dialog .parts dt {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 4px;
+    font-weight: 650;
+    color: var(--ink);
+}
+dialog .parts dt span {
+    font-size: 0.875rem;
+    color: var(--alert);
+}
+dialog .parts dt :is([data-rating='good'], [data-rating='fair']) {
+    color: var(--go);
+}
+dialog .parts dd {
+    font-size: 0.9375rem;
+    color: var(--ink-2);
+}
+dialog .wanted {
+    list-style: none;
+    display: grid;
+    padding: 0;
+}
+dialog .wanted li {
+    display: flex;
+    gap: 14px;
+    margin: 0;
+    padding: 14px 0;
+    border: 0;
+    border-top: 1px solid var(--rule);
+}
+dialog .wanted .tick {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--wash);
+    color: var(--alert);
+}
+dialog .wanted [data-status='covered'] .tick {
+    background: var(--go);
+    color: var(--on-go);
+}
+dialog .wanted li:not([data-status]) .tick {
+    font-size: 0.875rem;
+    color: var(--ink-2);
+}
+dialog .wanted .tick svg {
+    width: 16px;
+    height: 16px;
+}
+dialog .wanted .grow {
+    padding-top: 1px;
+    color: var(--ink-2);
+}
+dialog .wanted b {
+    display: block;
+    font-weight: 650;
+    color: var(--ink);
+}
+dialog .wanted .icon {
+    margin: -8px -12px -8px 0;
+    color: var(--go);
+}
+dialog .words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+dialog .words span {
+    padding: 7px 14px;
+    border-radius: 18px;
+    background: var(--go-soft);
+    font-weight: 550;
+    color: var(--ink);
+}
+dialog .gotPoints,
+dialog .inShort {
+    display: grid;
+    gap: 12px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+}
+dialog .gotPoints li,
+dialog .inShort li {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    line-height: 1.5;
+}
+dialog .gotPoints svg {
+    width: 18px;
+    height: 18px;
+    margin-top: 3px;
+    color: var(--go);
+}
+dialog .inShort {
+    counter-reset: line;
+    padding: 20px;
+    border-radius: 20px;
+    background: var(--wash);
+}
+dialog .inShort li {
+    counter-increment: line;
+}
+dialog .inShort li::before {
+    content: counter(line);
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+}
+dialog .focus .modelAnswer {
+    border: 0;
+}
+dialog .modelAnswer .rich {
+    padding-top: 12px;
+}
+@container (max-width: 560px) {
+    dialog .copy {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 16px;
+    }
+}
+
+/* One MCQ reads straight down in one column: question, choices, solution. */
+dialog .outcome {
+    padding: 22px;
+    border-radius: 20px;
+    background: var(--wash);
+}
+dialog .outcome .rich {
+    margin-top: 4px;
+}
+dialog .outcome .link {
+    justify-self: start;
+}
+/* In revision the painting stays put, and each question sits right above its options. */
+dialog .mcqAt {
+    color: var(--ink-2);
+}
+dialog .mcqText,
+dialog .statements {
+    display: grid;
+    gap: 18px;
+}
+dialog .mcqAt + .mcqText {
+    margin-top: -10px;
+}
+/* Size sets the question apart from its options, not weight. */
+dialog .mcqText h3 {
+    margin: 0;
+    font-size: 1.3125rem;
+    font-weight: 500;
+    line-height: 1.45;
+    letter-spacing: -0.008em;
+    text-wrap: pretty;
+}
+dialog .statements ol {
+    list-style: none;
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+}
+dialog .statements li {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    line-height: 1.5;
+}
+dialog .statements li span {
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+}
+dialog .statements p {
+    margin: 0;
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--ink);
+}
+dialog .mcqRound .playCard {
+    margin-top: 8px;
+}
+dialog .mcqRound .rich strong {
+    font-weight: 600;
+}
+dialog .mcqRound .sheetBody {
+    padding-bottom: 56px;
+}
+dialog .sheetBody > .link {
+    align-self: flex-start;
+}
+dialog .scoreMark[data-good] {
+    border-color: var(--go);
+    color: var(--go);
+}
+/* The result: one quiet line a question. Colour marks only what was missed and the answer. */
+dialog .results {
+    margin-top: 6px;
+}
+dialog .results details {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-top: 1px solid var(--rule);
+}
+/* One more row, not a loose link under the list. */
+dialog .results .moreRow {
+    justify-content: flex-start;
+    gap: 16px;
+    width: 100%;
+    padding: 20px 0;
+    border-block: 1px solid var(--rule);
+    border-radius: 0;
+    font-weight: 400;
+    text-align: left;
+}
+dialog .results .moreRow svg {
+    width: 18px;
+    height: 18px;
+    color: var(--go);
+}
+dialog .results summary {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) 18px;
+    align-items: start;
+    gap: 16px;
+    padding: 20px 0;
+    list-style: none;
+    font-weight: 400;
+    color: var(--ink);
+    cursor: pointer;
+}
+dialog .results summary::before,
+dialog .results summary::-webkit-details-marker {
+    display: none;
+}
+dialog .results summary svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    margin-top: 3px;
+}
+dialog .results summary > svg {
+    color: var(--ink-3);
+    transition: transform 0.25s var(--ease);
+}
+dialog .results [open] summary > svg {
+    transform: rotate(180deg);
+}
+dialog .results .tick {
+    color: var(--alert);
+}
+dialog .results .tick[data-right] {
+    color: var(--go);
+}
+dialog .resultAsk {
+    line-height: 1.5;
+}
+dialog .results details:not([open]) .resultAsk span:last-child,
+dialog .results [open] .resultAsk span:first-child {
+    display: none;
+}
+dialog .resultBody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 0 34px 32px;
+}
+dialog .results dl {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: var(--wash);
+}
+dialog .results dl div {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    line-height: 1.5;
+}
+dialog .results dt {
+    font-weight: 400;
+    color: var(--ink-2);
+}
+dialog .results dd {
+    margin: 0;
+    color: var(--ink);
+}
+dialog .results [data-right] dd {
+    font-weight: 600;
+    color: var(--go);
+}
+/* After an answer: the way on, with save out of its reach on the left. */
+dialog .answerDock:empty {
+    display: none;
+}
+dialog .answerDock .primary {
+    margin-left: auto;
+}
+dialog .answerDock .saveNote {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: var(--wash);
+    color: var(--go);
+}
+dialog .saveNote[data-saved] {
+    color: var(--go);
+    opacity: 1;
+}
+dialog .answerDock .saveNote svg {
+    width: 24px;
+    height: 24px;
+}
+dialog .playCard .go {
+    gap: 12px 20px;
+    margin-top: 24px;
+}
+@media (max-width: 860px) {
+    dialog .mcqRound .sheetBody {
+        padding-bottom: 40px;
+    }
+    dialog .mcqRound .stage {
+        min-height: 220px;
+    }
+    dialog .mcqText h3 {
+        font-size: 1.1875rem;
+    }
+    dialog .answerDock .primary {
+        flex: 1;
+    }
+    dialog .mcqRound:has(.dock:not(:empty)) .sheetBody {
+        padding-bottom: calc(112px + env(safe-area-inset-bottom));
+    }
+    dialog .resultBody {
+        padding-inline: 0;
+    }
+}
+
+/* Phone: the question on top, the work rises over it, the dock at the thumb. */
+@media (max-width: 860px) {
+    dialog.workspace.bare {
+        overflow-y: auto;
+    }
+    dialog .focus {
+        display: flex;
+        flex-direction: column;
+        height: auto;
+        min-height: 100dvh;
+    }
+    dialog .stage {
+        flex: none;
+        min-height: 300px;
+        margin: 0;
+        border-radius: 0;
+    }
+    dialog .stage::before {
+        background: linear-gradient(rgba(10, 26, 19, 0.4), rgba(10, 26, 19, 0.62) 28%, rgba(10, 26, 19, 0.94));
+    }
+    dialog .stageTop {
+        padding: calc(8px + env(safe-area-inset-top)) 12px 28px;
+    }
+    dialog .stageText {
+        gap: 10px;
+        padding: 0 20px 34px;
+    }
+    dialog .bigAsk {
+        font-size: 1.4375rem;
+    }
+    dialog .bigAsk[data-long] {
+        font-size: 1.1875rem;
+    }
+    dialog .sheet {
+        flex: 1;
+        margin-top: -20px;
+        border-radius: 22px 22px 0 0;
+        background: var(--paper);
+        position: relative;
+        z-index: 1;
+    }
+    dialog .sheetBody {
+        padding: 24px 20px calc(104px + env(safe-area-inset-bottom));
+        overflow: visible;
+    }
+    dialog .sheetBody > textarea {
+        field-sizing: content;
+    }
+    dialog .dock {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 2;
+        width: auto;
+        padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+        background: var(--paper);
+        border-top: 1px solid var(--rule);
+    }
+    dialog .dock .primary {
+        min-width: 104px;
+    }
+    dialog .tally .meter {
+        display: none;
+    }
+}

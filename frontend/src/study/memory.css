@@ -1,0 +1,524 @@
+/* Inside a subject: the next step, how fresh each chapter is, its notes, and the questions once missed. */
+:root {
+    --fresh: #2f8a63;
+    --fading: #d08a1d;
+    --unread: rgba(24, 33, 28, 0.13);
+    --read: 'New York', 'Iowan Old Style', Charter, Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --fresh: #5fb58c;
+        --fading: #e3ab4e;
+        --unread: rgba(238, 242, 239, 0.17);
+    }
+}
+/* The tabs belong to the main screens. Inside a subject the page has the whole screen. */
+.planner:has(.within) nav {
+    display: none;
+}
+@media (max-width: 899px) {
+    .planner:has(.within) main {
+        padding-bottom: calc(40px + env(safe-area-inset-bottom));
+    }
+}
+
+/* What to do now */
+.subject .doNow {
+    padding: 20px 18px 18px;
+}
+.subject .doNow h2 {
+    font-size: 1.375rem;
+}
+.subject .doNow p {
+    margin: 6px 0 0;
+}
+.subject .doNow .primary {
+    width: 100%;
+    margin-top: 16px;
+}
+.subject .parts {
+    padding: 2px 18px;
+}
+.partRow {
+    display: flex;
+    width: 100%;
+    min-height: 60px;
+    text-align: left;
+}
+.partRow + .partRow {
+    border-top: 1px solid var(--rule);
+}
+.partRow:disabled {
+    opacity: 1;
+}
+.partRow:disabled .grow {
+    color: var(--ink-2);
+}
+.partRow svg {
+    width: 15px;
+    color: var(--ink-2);
+}
+.partRow small {
+    font-variant-numeric: tabular-nums;
+}
+.chaptersPart {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 13px;
+    padding: 18px 0 16px;
+}
+.partTitle {
+    display: flex;
+    align-items: center;
+}
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    font-size: 0.875rem;
+    color: var(--ink-2);
+}
+.legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.grip {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--unread);
+}
+[data-grip='fresh'] {
+    background: var(--fresh);
+}
+[data-grip='fading'] {
+    background: var(--fading);
+}
+.strip {
+    display: flex;
+    gap: 2px;
+    height: 30px;
+}
+.strip[data-many] {
+    gap: 1px;
+}
+.strip i {
+    flex: 1;
+    min-width: 0;
+    border-radius: 2px;
+}
+.strip i:not([data-grip='fresh'], [data-grip='fading']) {
+    background: var(--unread);
+}
+
+/* Chapters and Notes: a bar that stays, then plain rows or text */
+.plainPage {
+    width: min(100%, 680px);
+    margin: 0 auto;
+}
+.pageBar {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    margin: -8px -20px 0;
+    padding: calc(10px + env(safe-area-inset-top)) 20px 8px;
+    background: var(--bg);
+}
+.pageBarRow {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    margin-left: -12px;
+}
+.pageBarRow h1 {
+    flex: 1;
+    font-size: 1.375rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+}
+.pageBarRow .icon:last-child {
+    margin-right: -12px;
+}
+.slider {
+    position: relative;
+    padding: 6px 0 8px;
+}
+.slider .strip {
+    height: 22px;
+}
+.slider [data-at] {
+    outline: 2px solid var(--ink);
+    outline-offset: 1.5px;
+}
+.slider input {
+    position: absolute;
+    inset: -4px 0;
+    height: 44px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    cursor: pointer;
+    touch-action: none;
+}
+.slider:has(input:focus-visible) {
+    outline: 2px solid var(--go);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+.bookList {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+}
+.bookList button {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    width: 100%;
+    min-height: 60px;
+    padding: 10px 0;
+    text-align: left;
+    line-height: 1.3;
+}
+.bookList small {
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+.bookList .number {
+    align-self: flex-start;
+    flex: none;
+    width: 32px;
+    line-height: 1.55;
+}
+.bookList .grow small {
+    display: block;
+    margin-top: 2px;
+}
+.bookList .grip {
+    margin-left: 16px;
+}
+.recallToggle {
+    position: relative;
+    min-height: 36px;
+    padding: 0 16px;
+    border-radius: 18px;
+    background: var(--wash-2);
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+.recallToggle::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+}
+.recallToggle[aria-pressed='true'] {
+    background: var(--go);
+    color: var(--on-go);
+}
+.within .none {
+    margin: 24px 0;
+}
+
+/* Notes are for reading: a book face, and one grey line beside each note */
+.notesText {
+    display: grid;
+    gap: 14px;
+    font: 1.125rem/1.5 var(--read);
+}
+.plainPage .notesText {
+    padding: 14px 0 20px;
+}
+.notesText header {
+    padding: 0;
+    position: static;
+    width: auto;
+    font-family: var(--sans);
+}
+.notesText header small {
+    font-size: 0.875rem;
+}
+.notesText header h2 {
+    margin-top: 1px;
+    font-size: 1.3125rem;
+    line-height: 1.25;
+}
+.note {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding-left: 15px;
+    color: var(--ink);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.note::before {
+    content: '';
+    position: absolute;
+    inset: 5px auto 5px 0;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--ink-3);
+    opacity: 0.6;
+}
+.note p,
+.note li {
+    margin: 0;
+    color: inherit;
+}
+.note .rich {
+    display: grid;
+    gap: 8px;
+}
+.note .rich :is(ul, ol) {
+    margin: 0;
+    padding-left: 20px;
+}
+.note .rich h4 {
+    margin: 4px 0 0;
+    font-size: 1em;
+}
+.noteAsk {
+    white-space: pre-line;
+}
+.note .noteAsk {
+    margin-bottom: 4px;
+    color: var(--ink-2);
+}
+.noteCut {
+    max-height: 9em;
+    overflow: hidden;
+    mask-image: linear-gradient(#000 60%, transparent);
+}
+.noteMore {
+    min-height: 44px;
+    font: 0.9375rem var(--sans);
+    color: var(--ink-2);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-3);
+    text-underline-offset: 4px;
+}
+.noteHidden {
+    min-height: 44px;
+    font: inherit;
+    white-space: pre-line;
+}
+.noteHidden span {
+    display: block;
+}
+.noteHidden i {
+    display: block;
+    width: 88%;
+    height: 12px;
+    margin-top: 9px;
+    border-radius: 6px;
+    background: var(--wash-2);
+}
+.noteHidden .short {
+    width: 54%;
+}
+.recallMark {
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+    font: 600 1rem var(--sans);
+}
+.recallMark button {
+    flex: 1;
+    min-height: 50px;
+    border-radius: 14px;
+    background: var(--paper);
+    box-shadow: var(--lift);
+}
+.recallMark .had {
+    background: var(--go-soft);
+    color: var(--go);
+}
+.recallDone {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font: 0.9375rem var(--sans);
+}
+.recallDone svg {
+    width: 16px;
+    color: var(--go);
+}
+
+/* One chapter: a shorter painting, the notes, and the two buttons always at the thumb */
+.chapter .place {
+    height: calc(215px + env(safe-area-inset-top));
+}
+.chapter .placeText {
+    bottom: 20px;
+}
+.chapter .placeText h1 {
+    font-size: 1.5rem;
+}
+.chapter .subjectBar strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.chapterWork {
+    padding: 20px 0 88px;
+}
+.chapterDock {
+    position: fixed;
+    z-index: 2;
+    inset: auto 0 0;
+    display: flex;
+    gap: 10px;
+    padding: 28px 20px calc(18px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, var(--bg) 28px);
+}
+.chapterDock button {
+    min-height: 52px;
+    border-radius: 16px;
+}
+.chapterDock .primary {
+    flex: 1;
+}
+.mistakesButton {
+    padding: 0 20px;
+    background: var(--paper);
+    box-shadow: var(--lift);
+    font-weight: 600;
+    white-space: nowrap;
+}
+.subjects .noteFound {
+    display: grid;
+    gap: 3px;
+    padding: 12px 0;
+    justify-content: stretch;
+}
+.subjects .noteFound span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+
+/* Mistakes, one after another */
+.run {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    background: var(--bg);
+}
+.runTop,
+.runBody {
+    width: min(620px, 100% - 40px);
+    margin: 0 auto;
+}
+.runTop {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-top: calc(10px + env(safe-area-inset-top));
+}
+.runTop .icon {
+    margin-left: -12px;
+}
+.runTop .meter {
+    flex: 1;
+    height: 4px;
+}
+.runTop .meter i {
+    transition: width 0.3s var(--ease);
+}
+.runTop small,
+.runEnd small {
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+.runBody {
+    flex: 1;
+    padding: 18px 0 24px;
+}
+.runWhere {
+    margin: 0 0 6px;
+    font-size: 0.9375rem;
+}
+.run .mcqText {
+    margin-bottom: 20px;
+}
+.runBack {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.dots {
+    display: inline-flex;
+    flex: none;
+    gap: 5px;
+}
+.dots i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--unread);
+}
+.dots [data-on] {
+    background: var(--go);
+}
+.runDock {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: min(620px, 100% - 40px);
+    margin: 0 auto;
+    padding: 24px 0 calc(18px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, var(--bg) 24px);
+}
+.runDock .primary {
+    flex: 1;
+    min-height: 52px;
+}
+.runEnd {
+    padding-top: calc(64px + env(safe-area-inset-top));
+}
+.runEnd h2 {
+    text-align: center;
+}
+.runEnd h2 strong {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 3rem;
+    line-height: 1;
+    color: var(--go);
+}
+.runEnd ul {
+    margin: 28px 0 0;
+    padding: 2px 18px;
+    list-style: none;
+}
+.runEnd li {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 0;
+}
+.runEnd li + li {
+    border-top: 1px solid var(--rule);
+}
+.runEnd small {
+    display: block;
+    margin-top: 2px;
+}
+.runAsk {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.35;
+}

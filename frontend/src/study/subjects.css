@@ -1,0 +1,302 @@
+/* Subjects: posters under their exam papers, then one subject's page. */
+.subjectsTop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+.subjectsTop h1 {
+    flex: 1;
+    font-size: 1.5rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+}
+.subjectsTop .icon {
+    margin-right: -11px;
+    color: var(--ink-2);
+}
+.subjects .papers {
+    display: grid;
+    grid-template-columns: repeat(15, minmax(0, 1fr));
+    gap: 20px 10px;
+}
+.subjects .papers section {
+    grid-column: span 5;
+}
+.subjects .papers .of2,
+.subjects .papers .of3 {
+    grid-column: 1 / -1;
+}
+.subjects .papers h2 {
+    margin: 0 0 8px 2px;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+.subjects .posters {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 10px;
+}
+.poster {
+    position: relative;
+    height: clamp(150px, 22.5dvh, 200px);
+    overflow: hidden;
+    border-radius: 16px;
+    color: #fff;
+    text-align: left;
+}
+.poster:focus-visible {
+    border-radius: 16px;
+}
+.poster .cover {
+    position: absolute;
+    inset: 0;
+}
+.poster::after,
+.subject .place::after {
+    content: '';
+    position: absolute;
+    inset: 35% 0 0;
+    background: linear-gradient(transparent, rgba(12, 18, 14, 0.78));
+}
+.posterText {
+    position: absolute;
+    z-index: 1;
+    inset: auto 10px 13px 11px;
+    display: grid;
+    gap: 2px;
+}
+.posterText strong {
+    font-size: 0.9375rem;
+    line-height: 1.2;
+    font-weight: 600;
+}
+.posterText small {
+    font-size: 0.8125rem;
+    color: rgba(255, 255, 255, 0.86);
+    font-variant-numeric: tabular-nums;
+}
+.posterLine {
+    position: absolute;
+    z-index: 1;
+    inset: auto 0 0;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.26);
+}
+.posterLine i {
+    display: block;
+    height: 100%;
+    background: #fff;
+}
+.posterTick {
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #fff;
+    color: #17694a;
+}
+.posterDue {
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    display: grid;
+    place-items: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 13px;
+    background: #17694a;
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.posterTick svg {
+    width: 15px;
+    height: 15px;
+    stroke-width: 2.6;
+}
+
+/* Search */
+.subjects .search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding-left: 14px;
+    border-radius: 14px;
+    background: var(--paper);
+    box-shadow: var(--lift);
+    color: var(--ink-2);
+}
+.subjects .search:focus-within {
+    outline: 2px solid var(--go);
+}
+.subjects .search input {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 11px 0;
+    background: none;
+    outline: none;
+    appearance: none;
+    -webkit-appearance: none;
+}
+.subjects .search input::-webkit-search-cancel-button {
+    display: none;
+}
+
+/* Chapters */
+.subjects .chapterList {
+    margin: 0;
+    padding: 4px 18px;
+    list-style: none;
+    border: 0;
+}
+.subjects .chapterList li + li {
+    border-top: 1px solid var(--rule);
+}
+.subjects .chapterRow {
+    justify-content: flex-start;
+    gap: 14px;
+    width: 100%;
+    min-height: 54px;
+    padding: 8px 0;
+    text-align: left;
+}
+.subjects .chapterRow strong {
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+.subjects .chapterRow > small {
+    flex: none;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+}
+.subjects .found .thumb {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    overflow: hidden;
+    border-radius: 12px;
+}
+.subjects .found .grow > * {
+    display: block;
+}
+.subjects .none {
+    padding: 16px 0;
+    color: var(--ink-2);
+}
+
+/* One subject. On a phone the painting runs to the edges and the chapters lie over its foot. */
+.subject .place {
+    position: relative;
+    height: calc(300px + env(safe-area-inset-top));
+    margin: calc(-8px - env(safe-area-inset-top)) -20px 0;
+    overflow: hidden;
+    color: #fff;
+}
+.subject .placeText {
+    position: absolute;
+    z-index: 1;
+    inset: auto 20px 46px;
+}
+.subject .placeText small {
+    color: rgba(255, 255, 255, 0.9);
+}
+.subject .placeText h1 {
+    margin-top: 2px;
+    font-size: 1.75rem;
+}
+.subject .subjectLists {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: 14px;
+    margin-top: -28px;
+}
+.subject .subjectBar {
+    position: fixed;
+    z-index: 2;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: calc(10px + env(safe-area-inset-top)) 14px 8px;
+}
+.subject .subjectBar strong {
+    flex: 1;
+    font-size: 1.125rem;
+    font-weight: 500;
+    visibility: hidden;
+}
+.subject .subjectBar .icon {
+    background: rgba(255, 255, 255, 0.86);
+    color: #18211c;
+}
+.subject .subjectBar .glyphDot {
+    fill: currentColor;
+}
+.subject .subjectBar.solid {
+    background: var(--bg);
+}
+.subject .subjectBar.solid strong {
+    visibility: visible;
+}
+.subject .subjectBar.solid .icon {
+    background: none;
+    color: var(--ink);
+}
+/* Sheets */
+.subjectMenu > * {
+    justify-content: flex-start;
+    gap: 14px;
+    width: 100%;
+    min-height: 58px;
+    text-align: left;
+}
+.subjectMenu > * + * {
+    border-top: 1px solid var(--rule);
+}
+.subjectMenu small {
+    display: block;
+}
+.subjectMenu > * > svg {
+    width: 18px;
+    color: var(--ink-2);
+}
+.subjectMenu .track {
+    position: relative;
+    flex: none;
+    width: 51px;
+    height: 31px;
+    border-radius: 16px;
+    background: var(--ink-3);
+    transition: background-color 0.15s;
+}
+.subjectMenu .track::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s var(--ease);
+}
+.subjectMenu [aria-checked='true'] .track {
+    background: var(--go);
+}
+.subjectMenu [aria-checked='true'] .track::after {
+    transform: translateX(20px);
+}

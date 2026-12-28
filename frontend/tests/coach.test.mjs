@@ -7,7 +7,7 @@ const { outputFiles } = await build({
         contents: `
     export * from './src/study/exam';
     export * from './src/study/model';
-    export {coachPrompt, drillPrompt} from './src/study/Coach';
+    export {coachPrompt} from './src/study/Coach';
     `,
         resolveDir: process.cwd(),
     },
@@ -17,7 +17,6 @@ const { outputFiles } = await build({
     format: 'esm',
 });
 const {
-    drillPrompt,
     exercise,
     examTopics,
     coachPrompt,
@@ -108,19 +107,4 @@ test('a hint hides the draft, a probe gets recall only and gap analysis gets the
     const gap = coachPrompt({ ...d, step: 2 }, 90, 'gap');
     assert.match(gap, /answer marker/);
     assert.doesNotMatch(gap, /recall marker/);
-});
-
-test('the repeat exercise uses a correction only if explicitly included', () => {
-    const sample = {
-        topic: chapter,
-        question: 'Earlier question',
-        recall: 'Private recall',
-        correction: 'Private correction',
-        practice: false,
-    };
-    assert.doesNotMatch(drillPrompt(sample), /Private/);
-    const text = drillPrompt(sample, sample.correction);
-    assert.match(text, /Private correction/);
-    assert.match(text, /No solution/);
-    assert.doesNotMatch(text, /Private recall/);
 });

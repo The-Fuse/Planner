@@ -12,9 +12,17 @@ const { outputFiles } = await build({
 const {
     book,
     findChapters,
-    shortcuts,
+    examPapers,
     resumePoint,
     budget,
+    planDay,
+    askedToday,
+    refit,
+    pageCount,
+    clock,
+    hours,
+    shortTime,
+    projectWeek,
     createDraft,
     finish,
     initial,
@@ -22,6 +30,9 @@ const {
     position,
     reviews,
     schema,
+    span,
+    brief,
+    studied,
     split,
     subjects,
     suggest,
@@ -114,17 +125,10 @@ test('search finds chapters across subjects, respects filters and indexes new Ge
     assert.equal(findChapters(s, 'atlas coastal')[0].start, 4);
     assert.equal(findChapters(s, 'plate tectonics').length, 0);
 });
-test('book shortcuts include saved drafts once and preserve rotation order', () => {
-    const draft = createDraft(initial, book(initial, 'Polity')[0], 90);
-    const s = { ...initial, drafts: [draft, createDraft(initial, first, 90)] };
-    const rows = shortcuts(s);
-    assert.equal(rows[0].id, first.id);
-    assert.deepEqual(
-        rows.map((t) => t.subject),
-        ['Western Philosophy', 'Polity', 'Geography', 'Indian Philosophy'],
-    );
-    assert.equal(s.turn, 0);
+test('every subject sits under one exam paper', () => {
+    assert.deepEqual(examPapers.flatMap(([, list]) => list).sort(), [...subjects].sort());
 });
+
 test('resume labels use the remaining stage time and adjust safely on short days', () => {
     const d = {
         ...createDraft(initial, first, 90),
@@ -133,7 +137,84 @@ test('resume labels use the remaining stage time and adjust safely on short days
         recall: 'An explanation',
     };
     assert.deepEqual(resumePoint(d, 90), { step: 2, left: 24 });
-    assert.deepEqual(resumePoint(d, 30), { step: 1, left: 9 });
-    assert.equal(resumePoint({ ...d, recall: '' }, 90).step, 1);
+    assert.deepEqual(resumePoint(d, 30), { step: 2, left: 9 });
+    // A draft left on the old recall page opens in Write.
+    assert.equal(resumePoint({ ...d, step: 1 }, 90).step, 2);
+    assert.deepEqual(resumePoint({ ...d, step: 0 }, 90), { step: 0, left: 64 });
     assert.equal(resumePoint({ ...d, from: 0 }, 90).step, 0);
+});
+test('one length covers the whole day', () => {
+    const day = (m, o) => planDay(m, { due: 2, revise: true, ...o });
+    assert.deepEqual(day(180), { questions: 2, revise: 30, test: 0, study: 144, later: false });
+    assert.deepEqual(day(60), { questions: 2, revise: 30, test: 0, study: 24, later: false });
+    // Too short for both: the revision waits, unless it has begun.
+    assert.deepEqual(day(30), { questions: 2, revise: 0, test: 0, study: 24, later: true });
+    assert.equal(day(30, { begun: true }).revise, 30);
+    assert.equal(day(0).study + day(0).questions + day(0).revise, 0);
+    assert.equal(day(120, { due: 40 }).questions, 20);
+    for (const m of [60, 90, 180, 600]) {
+        const p = day(m, { test: true, due: 5 });
+        if (p.study > 10) assert.equal(p.questions * 3 + p.revise + p.test + p.study, m);
+    }
+});
+test('answering a question today does not move the stopping page', () => {
+    const t = book(initial, 'Polity')[0];
+    const card = { topic: t, attemptedOn: '2026-12-28' };
+    const s = { ...initial, cards: [card] };
+    assert.equal(askedToday(s, '2026-12-28'), 1);
+    assert.equal(askedToday(s, '2026-12-28', t.id), 0);
+    assert.equal(askedToday(s, '2026-12-29'), 0);
+});
+test('a new length moves only the stopping page of a chapter being read', () => {
+    const d = createDraft(initial, first, 144);
+    const short = refit(d, 24);
+    assert.equal(short.from, d.from);
+    assert.ok(short.through < d.through);
+    assert.equal(pageCount(short), short.through - short.from + 1 + ' pages');
+    assert.equal(refit({ ...d, step: 2 }, 24).through, d.through);
+});
+test('the week plans reading from what is left of each day, and today from Today', () => {
+    const s = { ...initial, days: { '2026-12-28': 180 } };
+    const [today] = projectWeek(s, '2026-12-28', 0);
+    assert.equal(today.reading.through, createDraft(s, today.reading.topic, 150).through);
+    assert.equal(projectWeek(s, '2026-12-28', 0, { plan: planDay(24) })[0].reading.through, createDraft(s, today.reading.topic, 24).through);
+});
+test('times read naturally at every size', () => {
+    assert.deepEqual([24, 60, 144].map(clock), ['24 min', '1h', '2h 24m']);
+    assert.deepEqual([30, 60, 90, 180].map(hours), ['30 min', '1 hour', '1h 30m', '3 hours']);
+    assert.deepEqual([0, 45, 60, 90].map(shortTime), ['Off', '45m', '1h', '1.5h']);
+    assert.ok(schema.safeParse({ ...initial, weekday: 600 }).success);
+    assert.ok(!schema.safeParse({ ...initial, weekday: 601 }).success);
+});
+test('the calendar runs past the week, and a chapter over two days shows two parts', () => {
+    const s = { ...initial, rotation: ['Indian Philosophy'] };
+    const days = projectWeek(s, '2026-12-28', 0, undefined, 56);
+    assert.equal(days.length, 56);
+    assert.deepEqual(days.slice(0, 7), projectWeek(s, '2026-12-28', 0));
+    const [a, b] = days.filter((d) => d.reading.topic.id === days[0].reading.topic.id).map((d) => span(d.reading));
+    assert.equal(a.left, 0);
+    assert.ok(Math.abs(b.left - a.width) < 1e-9);
+    assert.equal(span({ ...days[0].reading, topic: { ...days[0].reading.topic, starter: true } }), undefined);
+});
+test('earlier days show only saved work, with what was revised', () => {
+    const polity = book(initial, 'Polity')[0];
+    let s = save(initial, createDraft(initial, first, 90));
+    s = save(s, createDraft(s, polity, 30), 'good', true);
+    const past = studied(s, '2026-12-28');
+    assert.deepEqual(past.map((d) => [d.iso, d.entry.topic.id, d.revising]), [[day, first.id, 'Polity']]);
+    assert.deepEqual(studied(s, day), []);
+});
+test('long chapter names lose only a bracket at the end', () => {
+    assert.equal(brief({ chapter: '2. Greek System (Sophists, Socrates)' }), 'Greek System');
+    assert.equal(brief({ chapter: '6. (Early Uprisings)' }), '(Early Uprisings)');
+});
+test('finished books take turns through the week, and a short day keeps its turn', () => {
+    const s = { ...initial, weekday: 90, weekend: 90, days: { '2026-12-29': 30 }, revise: ['Economy', 'Polity'] };
+    const week = projectWeek(s, '2026-12-28', 0);
+    assert.deepEqual(
+        week.slice(0, 4).map((d) => d.plan.revise && d.revising),
+        ['Economy', 0, 'Polity', 'Economy'],
+    );
+    const swapped = projectWeek(s, '2026-12-28', 0, { plan: planDay(90, { revise: true }), revising: 'Polity' });
+    assert.equal(swapped[0].revising, 'Polity');
 });

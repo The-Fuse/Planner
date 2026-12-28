@@ -1,5 +1,7 @@
-import { useEffect, useState, ReactNode } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { useEffect, useRef, useState, ReactNode } from 'react';
+import { Glyph } from './Glyph';
+import { parseRich, parseSpans } from './rich';
+import { readLive } from './live';
 
 type Account = { connected: boolean; signedIn: boolean; email?: string };
 export const localPlanner = () => window.location.origin === 'http://127.0.0.1:5173';
@@ -9,11 +11,11 @@ export const personalPlanner = () =>
 export const directTutor = () => localPlanner() || personalPlanner();
 const usage = (
     <a className="link" href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">
-        Manage usage <ExternalLink />
+        ChatGPT settings <Glyph name="external" />
     </a>
 );
 
-async function request<T>(path: string, body?: object): Promise<T> {
+async function send(path: string, body?: object) {
     if (!localPlanner() && !(personalPlanner() && path === 'review'))
         throw new Error('Manage the tutor on your Mac.');
     const key = localStorage.getItem('planner-access');
@@ -29,10 +31,14 @@ async function request<T>(path: string, body?: object): Promise<T> {
         body: JSON.stringify(body ?? {}),
         signal: AbortSignal.timeout(95000),
     });
-    const data = await res.json();
-    if (!res.ok)
+    if (!res.ok) {
+        const data = await res.json();
         throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not complete the request.');
-    return data;
+    }
+    return res;
+}
+async function request<T>(path: string, body?: object): Promise<T> {
+    return (await send(path, body)).json();
 }
 
 const messages: Record<string, string> = {
@@ -78,36 +84,20 @@ export function PlanConnection({ outcome }: { outcome?: string }) {
         }
     }
     return (
-        <>
+        <div className="planConnection">
             {message && <p role="alert">{message}</p>}
-            {!account && !message && <p>Checking connection…</p>}
+            {!account && !message && <span className="coord">Checking connection…</span>}
             {account && (
                 <>
-                    {account.signedIn && <small>Signed in {account.email && 'as ' + account.email}</small>}
                     {account.connected ? (
-                        <>
-                            <p>
-                                Using your ChatGPT plan on this Mac. Requests share your allowance. Planner
-                                has no paid API fallback.
-                            </p>
-                            <p>
-                                In ChatGPT settings, turn off app credit use and set UPSC Planner’s weekly
-                                limit below 100%. Planner cannot check these settings for you.
-                            </p>
-                            {usage}
-                            <details className="extra">
-                                <summary>Test with a sample answer</summary>
-                                <PlanReview
-                                    sample
-                                    prompt="For a UPSC Geography review, ask one follow-up question about my explanation. Question: Why are the Himalayas rising? My attempt: The Indian and Eurasian plates converge and compress the crust."
-                                />
-                            </details>
-                        </>
+                        <p>
+                            Connected{account.email && ' as ' + account.email}. Questions use your ChatGPT
+                            plan, not paid credits.
+                        </p>
                     ) : (
                         <>
                             <p>
-                                Connect your ChatGPT allowance for study plans, explanations and feedback.
-                                Signing in sends no study material. No API key is used.
+                                Sign in once to get questions and feedback here, without copying anything.
                             </p>
                             <button className="primary" disabled={busy} onClick={connect}>
                                 Continue with ChatGPT
@@ -116,38 +106,131 @@ export function PlanConnection({ outcome }: { outcome?: string }) {
                     )}
                     {account.signedIn && (
                         <div className="actions">
-                            <button disabled={busy} onClick={disconnect}>
-                                Disconnect ChatGPT
+                            <button className="link" disabled={busy} onClick={disconnect}>
+                                Disconnect
                             </button>
-                            {account.connected && (
-                                <button disabled={busy} onClick={connect}>
-                                    Reconnect
-                                </button>
-                            )}
                         </div>
                     )}
                 </>
             )}
-        </>
+        </div>
     );
 }
 
-// Only render emphasis. Model output and user notes stay plain React text.
+// Headings, lists and emphasis become real elements. Model output is never treated as HTML.
+export function Spans({ text }: { text: string }) {
+    return (
+        <>
+            {parseSpans(text).map((s, i) =>
+                s.kind === 'strong' ? (
+                    <strong key={i}>{s.text}</strong>
+                ) : s.kind === 'em' ? (
+                    <em key={i}>{s.text}</em>
+                ) : s.kind === 'code' ? (
+                    <code key={i}>{s.text}</code>
+                ) : (
+                    s.text
+                ),
+            )}
+        </>
+    );
+}
 export function FeedbackText({ text }: { text: string }) {
     return (
-        <p className="writing">
-            {text
-                .split(/\*\*([^*]+)\*\*/g)
-                .map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}
-        </p>
+        <div className="rich">
+            {parseRich(text).map((b, i) => {
+                if (b.kind === 'title') return <h4 key={i}>{b.text}</h4>;
+                if (b.kind === 'text')
+                    return (
+                        <p key={i}>
+                            <Spans text={b.text} />
+                        </p>
+                    );
+                const List = b.ordered ? 'ol' : 'ul';
+                return (
+                    <List key={i}>
+                        {b.items.map((item, n) => (
+                            <li key={n}>
+                                <Spans text={item} />
+                            </li>
+                        ))}
+                    </List>
+                );
+            })}
+        </div>
     );
 }
 
 type Reply = { feedback: string; model: string };
 export type Responses = Map<string, Promise<Reply>>;
+// What each unfinished reply says so far, so a page that is reopened mid-reply picks it up.
+type Live = { text: string; tell?: (text: string) => void };
+const unfinished = new WeakMap<Promise<Reply>, Live>();
+// The backend takes one question at a time, so the next one waits its turn.
+let turn: Promise<unknown> = Promise.resolve();
+function converse(body: object) {
+    const live: Live = { text: '' };
+    const task = turn.then(async (): Promise<Reply> => {
+        const res = await send('review', { ...body, live: true });
+        if (!res.body || !res.headers.get('content-type')?.includes('ndjson')) return res.json();
+        return readLive(res.body, (text) => {
+            live.text = text;
+            live.tell?.(text);
+        });
+    });
+    turn = task.catch(() => undefined);
+    unfinished.set(task, live);
+    return task;
+}
+// While ChatGPT works: one line on what is happening, over a faint outline of what is coming.
+export type Wait = { text?: string; shape?: 'lines' | 'options' | 'check' };
+function Waiting({ text, shape = 'lines' }: Wait) {
+    const lines = (...widths: number[]) =>
+        widths.map((w, i) => <i key={i} className="bone" style={{ width: w + '%' }} />);
+    return (
+        <div className="waiting" data-shape={shape}>
+            <p className="waitText" aria-live="polite">
+                {text ?? 'Thinking…'}
+            </p>
+            <div className="bones" aria-hidden="true">
+                {shape === 'options' ? (
+                    <>
+                        {lines(94, 62)}
+                        {[38, 52, 44, 30].map((w) => (
+                            <span key={w} className="boneOption">
+                                <i className="bone round" />
+                                {lines(w)}
+                            </span>
+                        ))}
+                    </>
+                ) : shape === 'check' ? (
+                    <>
+                        <span className="boneScore">
+                            <i className="bone round" />
+                            <span>{lines(88, 56)}</span>
+                        </span>
+                        <i className="bone boneHead" />
+                        <i className="bone boneCopy" />
+                        {[64, 48, 56].map((w) => (
+                            <span key={w} className="bonePoint">
+                                <i className="bone round" />
+                                <span>{lines(w, 96)}</span>
+                            </span>
+                        ))}
+                    </>
+                ) : (
+                    lines(96, 88, 58)
+                )}
+            </div>
+        </div>
+    );
+}
 export function PlanReview({
     prompt,
+    wait,
+    failed,
     sample = false,
+    auto,
     coach,
     replies,
     save,
@@ -155,16 +238,23 @@ export function PlanReview({
     saveLabel,
     buttonLabel,
     renderReply,
+    renderLive,
+    onText,
     footer,
 }: {
     prompt: string;
+    wait?: Wait;
+    failed?: () => void;
     sample?: boolean;
+    auto?: boolean;
     coach?: boolean;
     replies?: Responses;
     footer?: (text: string) => ReactNode;
     saveLabel?: string;
     buttonLabel?: string;
     renderReply?: (text: string) => ReactNode;
+    renderLive?: (text: string) => ReactNode; // the reply so far; nothing keeps the outline up
+    onText?: (text: string) => void;
     save?: (feedback: string) => void;
     saved?: (feedback: string) => boolean;
 }) {
@@ -174,12 +264,25 @@ export function PlanReview({
     const [busy, setBusy] = useState(false);
     const [error, show] = useState('');
     const [result, setResult] = useState<Reply>();
+    const [partial, hear] = useState('');
+    const stop = useRef<() => void>();
     function observe(task: Promise<Reply>) {
         setBusy(true);
         show('');
+        const live = unfinished.get(task);
+        if (live) {
+            const tell = hear;
+            live.tell = tell;
+            hear(live.text);
+            stop.current = () => {
+                if (live.tell === tell) live.tell = undefined;
+            };
+        }
         task.then(setResult)
             .catch((e) => {
                 if (replies?.get(prompt) === task) replies.delete(prompt);
+                hear('');
+                failed?.();
                 if (e instanceof Error && e.message.includes('Confirm the app credit setting')) ask(true);
                 else show(e instanceof Error ? e.message : 'Request unavailable.');
             })
@@ -192,14 +295,17 @@ export function PlanReview({
         const existing = replies?.get(prompt);
         if (existing) {
             observe(existing);
-            return;
-        }
+        } else if (auto && directTutor()) review();
+        return () => stop.current?.();
     }, [sample, prompt, replies]);
+    useEffect(() => {
+        if (partial && !result) onText?.(partial);
+    }, [partial]);
     function review() {
         if ((verify && !confirmed) || busy || !prompt) return;
         const task =
             replies?.get(prompt) ??
-            request<Reply>('review', {
+            converse({
                 prompt,
                 creditsDisabled: confirmed,
                 useSaved: !verify,
@@ -208,9 +314,11 @@ export function PlanReview({
         replies?.set(prompt, task);
         observe(task);
     }
+    const writing = !result && !!partial;
+    const early = writing && (renderLive ? renderLive(partial) : !renderReply && <FeedbackText text={partial} />);
     return (
-        <div className="planReview">
-            {sample && <p>{prompt}</p>}
+        <div className="planReview" aria-busy={writing || undefined}>
+            {sample && <p className="writing">{prompt}</p>}
             {error && (
                 <p role="alert">
                     {error} {usage}
@@ -218,77 +326,91 @@ export function PlanReview({
             )}
             {result && renderReply ? (
                 renderReply(result.feedback)
+            ) : early ? (
+                early
             ) : result ? (
-                <div className="callout" aria-live="polite">
-                    <small>ChatGPT · {result.model}</small>
+                <div className="margin reply" aria-live="polite">
+                    <span className="coord">ChatGPT · {result.model}</span>
                     <FeedbackText text={result.feedback} />
-                    <small>Check suggestions against your book.</small>
-                    {footer?.(result.feedback)}
-                    {save && (
-                        <button
-                            type="button"
-                            className="link"
-                            disabled={saved?.(result.feedback)}
-                            onClick={() => save(result.feedback)}
-                        >
-                            {saved?.(result.feedback)
-                                ? 'Saved in reading notes'
-                                : saveLabel || 'Save to reading notes'}
-                        </button>
+                    <span className="coord">Check suggestions against your book</span>
+                    {(footer || save) && (
+                        <div className="replyActions">
+                            {footer?.(result.feedback)}
+                            {save && (
+                                <button
+                                    type="button"
+                                    className="link"
+                                    disabled={saved?.(result.feedback)}
+                                    onClick={() => save(result.feedback)}
+                                >
+                                    <Glyph name={saved?.(result.feedback) ? 'done' : 'note'} />
+                                    {saved?.(result.feedback)
+                                        ? 'Saved in reading notes'
+                                        : saveLabel || 'Save to reading notes'}
+                                </button>
+                            )}
+                        </div>
                     )}
                 </div>
             ) : !directTutor() ? (
-                <div className="manualReply">
-                    <textarea
-                        rows={3}
-                        maxLength={12000}
-                        placeholder="Paste ChatGPT’s reply here…"
-                        aria-label="ChatGPT reply"
-                        value={external}
-                        onChange={(e) => paste(e.target.value)}
-                    />
-                    <button
-                        className="secondary"
-                        disabled={!external.trim()}
-                        onClick={() => {
-                            const reply = { feedback: external.trim(), model: 'Pasted reply' };
-                            setResult(reply);
-                            replies?.set(prompt, Promise.resolve(reply));
-                        }}
-                    >
-                        Use reply
-                    </button>
-                </div>
-            ) : (
-                <>
-                    <small className="usageLine">Using ChatGPT plan · {usage}</small>
-                    <div className="reviewActions">
-                        {verify && (
-                            <>
-                                <label className="creditCheck">
-                                    <input
-                                        type="checkbox"
-                                        checked={confirmed}
-                                        disabled={busy}
-                                        onChange={(e) => setConfirmed(e.target.checked)}
-                                    />
-                                    App credits are off · Remember for this connection
-                                </label>
-                            </>
-                        )}
+                <div className="handStep">
+                    <b className="handNum">2</b>
+                    <div>
+                        <textarea
+                            rows={3}
+                            maxLength={12000}
+                            placeholder="Paste the reply here…"
+                            aria-label="ChatGPT reply"
+                            value={external}
+                            onChange={(e) => paste(e.target.value)}
+                        />
                         <button
-                            disabled={busy || (verify && !confirmed) || !prompt}
-                            className="primary"
-                            onClick={review}
+                            className="secondary"
+                            disabled={!external.trim()}
+                            onClick={() => {
+                                const reply = { feedback: external.trim(), model: 'Pasted reply' };
+                                setResult(reply);
+                                replies?.set(prompt, Promise.resolve(reply));
+                            }}
                         >
-                            {busy
-                                ? 'Thinking…'
-                                : sample
-                                  ? 'Send sample to ChatGPT'
-                                  : buttonLabel || (coach ? 'Ask ChatGPT' : 'Review with AI')}
+                            <Glyph name="done" /> Use this reply
                         </button>
                     </div>
-                </>
+                </div>
+            ) : (
+                <div className="direct">
+                    {auto && busy && <Waiting {...wait} />}
+                    {verify && (
+                        <label className="check">
+                            <input
+                                type="checkbox"
+                                checked={confirmed}
+                                disabled={busy}
+                                onChange={(e) => setConfirmed(e.target.checked)}
+                            />
+                            App credits are off · Remember for this connection
+                        </label>
+                    )}
+                    <button
+                        hidden={auto && busy}
+                        disabled={busy || (verify && !confirmed) || !prompt}
+                        className={coach ? 'primary' : 'secondary'}
+                        onClick={review}
+                    >
+                        <Glyph name="ai" />
+                        {busy
+                            ? 'Thinking…'
+                            : sample
+                              ? 'Send sample to ChatGPT'
+                              : buttonLabel || (coach ? 'Ask ChatGPT' : 'Check with ChatGPT')}
+                    </button>
+                </div>
+            )}
+            {early && (
+                <div className="moreComing" aria-hidden="true">
+                    <i className="bone" />
+                    <i className="bone" />
+                </div>
             )}
             {result && !directTutor() && (
                 <button
@@ -298,7 +420,7 @@ export function PlanReview({
                         setResult(undefined);
                     }}
                 >
-                    Replace reply
+                    <Glyph name="undo" /> Replace reply
                 </button>
             )}
         </div>

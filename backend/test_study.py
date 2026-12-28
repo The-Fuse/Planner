@@ -107,6 +107,7 @@ class SyncTests(unittest.TestCase):
                  "cue":"Why?", "answer":"", "note":"a note", "correction":"", "seconds":[10,22,0]}
         draft.update(aiFocus="Inference", recallProbe="What is the premise?", writingProbe="Test the example.")
         session = dict(draft, question="Why?", date="2026-12-25", rating="good", quick=False)
+        recalled = dict(session, quick=True, fromNotes=True)
         exercise = {"key":"practice/topic-1#149", "topic":topic, "from":149,
                     "practice":True, "question":"Explain inference", "recall":"example",
                     "correction":"", "custom":"", "started":1798105100000, "reveal":False}
@@ -119,9 +120,9 @@ class SyncTests(unittest.TestCase):
         item={"topic":topic, "from":149, "question":"Which?", "check":"Look again",
               "answer":"In progress", "correction":"", "revealed":False, "bankId":"sample"}
         assessment=dict(started="2026-12-25",items=[item])
-        state["state"].update(selected=topic, drafts=[draft], journal=[session], reviewDrafts=[exercise],
+        state["state"].update(selected=topic, drafts=[draft], journal=[session, recalled], reviewDrafts=[exercise],
                               passages=[passage], assessments=[assessment],
-                              cards=[card], notes=[note])
+                              cards=[card], notes=[note], planned={"2026-12-31": topic})
         with patch.dict(os.environ, {"PLANNER_ACCESS_KEY":"private-test"}):
             self.assertEqual(asyncio.run(call("GET", token="wrong"))[0], 401)
             self.assertEqual(asyncio.run(call("PUT", state)), (200, {"revision":1}))

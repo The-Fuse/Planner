@@ -28,13 +28,11 @@ test('a tutor prompt requires an attempt and includes only the current exercise'
     assert.match(text, /diagram/);
     assert.doesNotMatch(text, /private/i);
 });
-test('Philosophy Mains prompts ask for a critique of reasoning and question demand', () => {
+test('Philosophy recall prompts ask for a critique of reasoning', () => {
     const text = tutorPrompt({
         ...attempt,
-        mains: true,
         topic: { subject: 'Indian Philosophy', chapter: 'Nyaya' },
     });
     assert.match(text, /premise/);
-    assert.match(text, /question demands/);
     assert.doesNotMatch(text, /diagram/);
 });

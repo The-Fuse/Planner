@@ -1,0 +1,776 @@
+/* The work surfaces: a session, a revision, a practice card, the AI helper and the ChatGPT hand-off.
+   A blank page: one column, the chapter in the display serif, a line of coordinates, the one thing
+   to do and one ink button. Everything here lives inside a dialog, so every selector starts there.
+   See docs/design.md. */
+
+/* The header: exit, the surface's name, and data marks (the timer, the sync state). */
+dialog .workHeader {
+    grid-template-columns: 1fr minmax(0, auto) 1fr;
+}
+dialog .workHeader > .icon {
+    margin-left: -12px;
+}
+dialog .workHeader h2 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+dialog .workMarks {
+    display: flex;
+    align-items: center;
+    justify-self: end;
+    gap: 12px;
+}
+dialog .clock {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 4px;
+    font: 0.875rem/1 var(--sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--ink);
+}
+dialog .clock svg {
+    width: 14px;
+    height: 14px;
+}
+dialog .clock[data-paused] {
+    color: var(--ink-2);
+}
+dialog .clock:disabled {
+    opacity: 1;
+}
+
+/* The head of the page: book in its pigment, chapter in serif, coordinates beneath. */
+dialog .workTitle {
+    margin: 0 0 36px;
+}
+dialog .workTitle .book {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    color: var(--c);
+}
+dialog .workTitle .display {
+    margin-bottom: 8px;
+    font-size: clamp(1.625rem, 5vw, 2.125rem);
+}
+
+/* The one thing to do. */
+dialog .lede {
+    margin: 0 0 8px;
+}
+/* Questions, folds, rating buttons and fields shared by the revision screens. */
+dialog .ask,
+dialog .question {
+    color: var(--ink);
+    white-space: pre-wrap;
+}
+dialog .ask {
+    margin: 0 0 28px;
+    font-size: clamp(1.25rem, 4.6vw, 1.5rem);
+    line-height: 1.35;
+    font-weight: 500;
+    letter-spacing: -.01em;
+}
+dialog .hint,
+dialog .evidence {
+    font-size: .9375rem;
+    line-height: 1.45;
+}
+dialog .evidence .paperLink {
+    display: inline-flex;
+}
+dialog > .row.between > .icon,
+dialog .pyqs > header > .icon {
+    margin-right: -12px;
+}
+dialog .taskRow h3 {
+    margin: 0;
+}
+dialog .actions {
+    gap: 8px 24px;
+}
+dialog .go {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin: 32px 0 0;
+}
+dialog .go .primary svg {
+    width: 18px;
+    height: 18px;
+}
+dialog textarea.page {
+    min-height: 168px;
+    margin-bottom: 8px;
+    font-size: 1.125rem;
+    line-height: 1.6;
+}
+dialog .count {
+    text-align: right;
+}
+dialog .writing {
+    color: var(--ink);
+    white-space: pre-wrap;
+}
+dialog label.plain {
+    margin-top: 28px;
+}
+dialog .notes {
+    margin: 24px 0 0;
+}
+dialog .pageRange {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin: 0 0 4px;
+}
+dialog .pageRange input {
+    width: 4.75rem;
+    margin: 0;
+    text-align: center;
+    font: 1.125rem/1.4 var(--sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-appearance: textfield;
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+dialog .pageRange input::-webkit-inner-spin-button,
+dialog .pageRange input::-webkit-outer-spin-button {
+    -moz-appearance: none;
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
+}
+dialog .margin {
+    margin: 28px 0;
+    padding: 2px 0 2px 16px;
+    border-left: 1px solid var(--ink-3);
+}
+dialog .margin p {
+    color: var(--ink);
+}
+dialog .margin > .coord + .coord,
+dialog .margin > p + .coord {
+    margin-top: 12px;
+}
+dialog .margin.probe {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+dialog .margin.probe > div {
+    flex: 1;
+    min-width: 0;
+}
+dialog .replyActions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+    margin-top: 12px;
+}
+dialog .rate {
+    margin: 36px 0 0;
+}
+dialog .ratings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 12px 0 16px;
+}
+dialog .ratings button {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 6px;
+    min-height: 88px;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--wash);
+    text-align: left;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+dialog .ratings button:hover:not(:disabled),
+dialog .ratings button:focus-visible {
+    background: var(--go-soft);
+}
+dialog .ratings .coord {
+    font-weight: 400;
+}
+dialog .ratings.pair {
+    margin-top: 24px;
+}
+dialog .ticks {
+    display: flex;
+    gap: 3px;
+    margin-bottom: 4px;
+}
+dialog .ticks i {
+    width: 14px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--ink-3);
+}
+dialog .ticks i[data-on] {
+    background: var(--go);
+}
+dialog .aiMark svg {
+    width: 14px;
+    height: 14px;
+}
+@media (min-width: 520px) {
+    dialog .ratings:not(.pair) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+dialog .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+    margin: 28px 0 0;
+}
+dialog .tools button {
+    gap: 8px;
+    min-height: 44px;
+    color: var(--ink-2);
+    font-size: .9375rem;
+}
+dialog .tools button:hover,
+dialog .tools button[aria-expanded=true] {
+    color: var(--ink);
+}
+dialog .tools svg {
+    width: 20px;
+    height: 20px;
+}
+dialog .workFoot {
+    margin: 48px 0 0;
+}
+dialog details.quiet {
+    margin: 4px 0;
+    border-top: 0;
+}
+dialog details.quiet > summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    list-style: none;
+    font-weight: 400;
+    font-size: .9375rem;
+    color: var(--ink-2);
+}
+dialog details.quiet > summary::-webkit-details-marker {
+    display: none;
+}
+dialog details.quiet > summary:before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin: 0 3px 0 1px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform .15s;
+}
+dialog details.quiet[open] > summary {
+    color: var(--ink);
+}
+dialog details.quiet[open] > summary:before {
+    transform: rotate(45deg);
+}
+dialog details.quiet > summary:hover {
+    color: var(--ink);
+}
+dialog details.quiet[open] {
+    margin-bottom: 20px;
+}
+dialog .examLine {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 0;
+    border-top: 1px solid var(--rule);
+}
+dialog .examLine > :first-child {
+    flex: 1;
+    min-width: 0;
+    color: var(--ink);
+}
+dialog .examLine p {
+    margin: 4px 0 0;
+}
+dialog .paperLink {
+    display: flex;
+    justify-content: flex-start;
+    width: -moz-fit-content;
+    width: fit-content;
+    max-width: 100%;
+    font-size: .9375rem;
+    color: var(--ink-2);
+    text-align: left;
+}
+dialog .paperLink svg {
+    width: 14px;
+    height: 14px;
+}
+dialog .pick svg {
+    width: 14px;
+    height: 14px;
+}
+dialog .check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    margin: 8px 0;
+    font: .9375rem/1.4 var(--sans);
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ink);
+    cursor: pointer;
+}
+dialog .check input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    accent-color: var(--ink);
+}
+dialog .playCard {
+    margin: 0 0 56px;
+}
+
+/* A practice question and its choices. */
+dialog .question {
+    margin: 0 0 18px;
+    font-size: 1.375rem;
+    font-weight: 650;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    white-space: pre-line;
+}
+dialog .options {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+}
+dialog .options button {
+    display: flex;
+    justify-content: flex-start;
+    gap: 16px;
+    width: 100%;
+    min-height: 64px;
+    padding: 12px 18px 12px 14px;
+    border: 1.5px solid var(--wash-2);
+    border-radius: 18px;
+    font-size: 1.0625rem;
+    font-weight: 450;
+    text-align: left;
+    transition: border-color 0.2s, background-color 0.2s;
+}
+dialog .options button:hover:not(:disabled) {
+    border-color: var(--go);
+    background: var(--go-soft);
+}
+dialog .options b {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--wash);
+    font-size: 0.9375rem;
+    font-weight: 650;
+    color: var(--ink-2);
+}
+dialog .options button:disabled {
+    opacity: 1;
+    color: var(--ink-2);
+}
+dialog .options button.correct {
+    border-color: var(--go);
+    background: var(--go-soft);
+    color: var(--ink);
+    font-weight: 600;
+}
+dialog .options .correct b {
+    background: var(--go);
+    color: var(--on-go);
+}
+dialog .options button.wrong {
+    border-color: var(--alert);
+    color: var(--ink);
+}
+dialog .options .wrong b {
+    background: var(--alert);
+    color: var(--paper);
+}
+dialog .outcome {
+    display: grid;
+    gap: 8px;
+    margin: 28px 0 0;
+    animation: arrive 0.36s var(--ease);
+}
+dialog .outcome > p {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin: 0;
+}
+dialog .outcome > p b {
+    font-size: 1.25rem;
+    font-weight: 650;
+    color: var(--alert);
+}
+dialog .outcome[data-right] > p b {
+    color: var(--go);
+}
+dialog .outcome > p small {
+    color: var(--ink-2);
+}
+dialog .number {
+    margin: 0 0 12px;
+    color: var(--ink);
+}
+
+/* The practice lab: five tools as glyph tabs on one hairline. */
+dialog .priorities {
+    margin: 16px 0;
+}
+dialog .aiMark {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 8px;
+}
+dialog .tutor {
+    margin: 28px 0 0;
+}
+
+/* The ChatGPT hand-off: two numbered steps on one thin line. */
+dialog .handoff {
+    margin: 16px 0;
+}
+dialog .handStep {
+    position: relative;
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 0 8px;
+    padding-bottom: 16px;
+}
+dialog .handNum {
+    font: 0.75rem/48px var(--sans);
+    color: var(--ink);
+}
+dialog .handoff > .handStep .handNum::after {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 40px;
+    bottom: -8px;
+    width: 1px;
+    background: var(--ink-3);
+}
+dialog .handStep .secondary,
+dialog .direct .secondary {
+    min-height: 48px;
+    padding: 10px 22px;
+    white-space: normal;
+    text-align: left;
+}
+dialog .handStep .coord {
+    margin-top: 8px;
+}
+dialog .handStep textarea {
+    min-height: 96px;
+    margin-top: 0;
+}
+dialog .direct {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+dialog .usageLine .link {
+    display: inline-flex;
+    color: inherit;
+}
+dialog .usageLine svg,
+dialog .planConnection .link svg {
+    width: 14px;
+    height: 14px;
+}
+dialog .context {
+    margin: 0 0 8px;
+}
+dialog .planConnection > .coord {
+    margin-bottom: 8px;
+}
+
+/* Chapter context: saved passages as rows. */
+dialog .sourceRow {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    border-top: 1px solid var(--rule);
+    padding: 4px 0;
+}
+dialog .sourceRow details {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+dialog .sourceRow > button {
+    margin-top: 4px;
+}
+dialog .sourceRow > .link {
+    min-height: 36px;
+    color: var(--alert);
+}
+dialog .bookSource .lede {
+    margin-bottom: 24px;
+}
+
+/* Shared with the revision screens. */
+dialog .pyqs {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+dialog .pyqs > header {
+    position: static;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    min-height: 32px;
+    padding: 0;
+    background: none;
+}
+dialog .pyqs > header svg {
+    width: 18px;
+    color: var(--go);
+}
+dialog .pyqs ul {
+    list-style: none;
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+}
+dialog .pyqs li {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+dialog .pyqs li button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    justify-items: start;
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--wash);
+    text-align: left;
+    font-weight: 450;
+    line-height: 1.4;
+}
+dialog .pyqs li button:disabled {
+    opacity: 1;
+}
+dialog .pyqs li button:hover:not(:disabled) {
+    background: var(--wash-2);
+}
+dialog .pyqs li button[aria-pressed='true'] {
+    background: var(--go-soft);
+    box-shadow: inset 0 0 0 1.5px var(--go);
+}
+dialog .pyqs small {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ink-2);
+}
+dialog .pyqs small svg {
+    width: 16px;
+    color: var(--go);
+}
+dialog .fetchPyqs {
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 120px;
+    border: 1.5px dashed var(--rule);
+    border-radius: 14px;
+    font-weight: 600;
+}
+dialog .fetchPyqs svg {
+    width: 26px;
+    height: 26px;
+    color: var(--go);
+}
+dialog .fetchPyqs:hover {
+    border-color: var(--go);
+    background: var(--go-soft);
+}
+
+dialog .verdict {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 0;
+}
+dialog .verdict button {
+    justify-content: flex-start;
+    gap: 14px;
+    min-height: 68px;
+    padding: 10px 18px;
+    border-radius: 16px;
+    background: var(--wash);
+    font-weight: 650;
+    text-align: left;
+}
+dialog .verdict button[data-lead] {
+    background: var(--go);
+    color: var(--on-go);
+}
+dialog .verdict small {
+    display: block;
+    font-weight: 450;
+    color: inherit;
+    opacity: 0.85;
+}
+dialog .pyqs .noPyq {
+    margin: 0;
+    line-height: 1.45;
+}
+dialog .pyqs > header small {
+    display: inline;
+    font-weight: 450;
+}
+
+/* Waiting keeps the shape of what is coming, so the page does not jump when it lands. */
+.waiting {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    width: 100%;
+}
+.moreComing {
+    display: grid;
+    gap: 12px;
+    width: 100%;
+    margin-top: 24px;
+}
+.moreComing .bone:first-child {
+    width: 72%;
+}
+.moreComing .bone:last-child {
+    width: 44%;
+}
+.waitText {
+    margin: 0;
+    color: var(--ink-2);
+}
+.bones,
+.boneScore > span,
+.bonePoint > span {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+.bone {
+    display: block;
+    height: 12px;
+    border-radius: 6px;
+    background: var(--wash-2);
+    animation: breathe 1.6s infinite ease-in-out;
+}
+.bone.round {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+}
+.boneOption,
+.boneScore {
+    display: flex;
+    align-items: center;
+}
+.boneOption {
+    gap: 16px;
+    min-height: 64px;
+    padding: 0 14px;
+    border: 1.5px solid var(--rule);
+    border-radius: 18px;
+}
+.bone + .boneOption {
+    margin-top: 12px;
+}
+.boneScore {
+    gap: 20px;
+}
+.boneScore > span,
+.bonePoint > span {
+    flex: 1;
+}
+.bonePoint {
+    display: flex;
+    gap: 14px;
+    padding: 16px 0;
+    border-top: 1px solid var(--rule);
+}
+.bonePoint .round {
+    width: 28px;
+    height: 28px;
+}
+.boneScore .round {
+    width: 88px;
+    height: 88px;
+}
+.bone.boneHead {
+    width: 34%;
+    margin-top: 28px;
+}
+.bone.boneCopy {
+    height: 112px;
+    margin: 4px 0 24px;
+    border-radius: 20px;
+    background: var(--wash);
+}
+@keyframes breathe {
+    50% {
+        opacity: 0.45;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bone {
+        animation: none;
+    }
+}
+/* There is nothing to note down until the check is back. */
+dialog .sheetBody:has(.waiting, .moreComing) .shortNote {
+    display: none;
+}
+/* Nothing follows the last fold in a pop-up, so it needs no line under it. */
+dialog:not(.workspace) details:last-child:not([open]) {
+    border-bottom: 0;
+}

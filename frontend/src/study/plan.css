@@ -1,0 +1,301 @@
+/* The calendar. One tinted block a day, with its painting melting in from the right. */
+.schedule .planTop {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: -8px;
+    padding: calc(8px + env(safe-area-inset-top)) 0 10px;
+    background: var(--bg);
+}
+.schedule .planTop h1 {
+    font-size: 1.5rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+}
+.schedule .planTop .icon {
+    color: var(--ink-2);
+}
+.schedule .planTop h1 {
+    margin-right: auto;
+}
+.schedule .planTop .icon:last-of-type {
+    margin-right: -11px;
+}
+.schedule .planDays {
+    display: grid;
+    gap: 9px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.schedule .planDays li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.schedule .planDays .newWeek {
+    margin-top: 13px;
+}
+.schedule time {
+    flex: none;
+    display: grid;
+    justify-items: center;
+    width: 36px;
+    color: var(--ink-2);
+    font-size: 0.8125rem;
+    line-height: 1.3;
+}
+.schedule time b {
+    display: grid;
+    place-items: center;
+    min-height: 24px;
+    color: var(--ink);
+    font-size: 1.0625rem;
+    font-weight: 600;
+}
+.schedule .done time b {
+    color: var(--go);
+}
+.schedule [aria-current] time {
+    color: var(--go);
+    font-weight: 600;
+}
+.schedule [aria-current] time b {
+    width: 32px;
+    height: 32px;
+    margin-top: 2px;
+    border-radius: 50%;
+    color: var(--on-go);
+    background: var(--go);
+}
+.schedule .planBlock {
+    --day: var(--c);
+    --tint: color-mix(in srgb, var(--day) 14%, var(--bg));
+    position: relative;
+    display: flex;
+    flex: 1;
+    justify-content: flex-start;
+    min-width: 0;
+    height: 82px;
+    padding: 0 14px 0 16px;
+    overflow: hidden;
+    border-radius: 14px;
+    text-align: left;
+    align-items: center;
+    background: var(--tint);
+}
+.schedule .tone-western-philosophy {
+    --day: #7468ad;
+}
+.schedule .tone-geography {
+    --day: #3d8a5c;
+}
+.schedule .tone-indian-philosophy {
+    --day: #c46f38;
+}
+.schedule .tone-economy {
+    --day: #a98324;
+}
+.schedule .tone-polity {
+    --day: #4676a6;
+}
+.schedule .done:not([aria-current]) .planBlock {
+    opacity: 0.62;
+}
+.schedule .planBlock .cover {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: min(46%, 260px);
+    object-position: 62% 26%;
+    -webkit-mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.05) 34%, rgb(0 0 0 / 0.29) 61%, rgb(0 0 0 / 0.76) 85%, rgb(0 0 0 / 0.92));
+    mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.05) 34%, rgb(0 0 0 / 0.29) 61%, rgb(0 0 0 / 0.76) 85%, rgb(0 0 0 / 0.92));
+}
+.schedule .planText {
+    position: relative;
+    width: 78%;
+}
+.schedule .planText strong {
+    display: -webkit-box;
+    max-width: 88%;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 0.96875rem;
+    font-weight: 600;
+    line-height: 1.22;
+}
+.schedule .planText small {
+    display: block;
+    overflow: hidden;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+}
+/* The painting thins out behind the pages, so they need no label. */
+.schedule .planPages {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    padding: 22px 12px 8px 36px;
+    color: var(--ink-2);
+    background: radial-gradient(100% 100% at 100% 100%, var(--tint), var(--tint) 50%, transparent);
+    font-size: 0.6875rem;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+/* The whole chapter from edge to edge, with that day's part filled in. */
+.schedule .planLine {
+    position: absolute;
+    inset: auto 0 0;
+    height: 3px;
+    background: var(--wash-2);
+}
+.schedule .planLine i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: color-mix(in srgb, var(--go) 60%, transparent);
+}
+.schedule .offDay time {
+    display: block;
+    width: auto;
+    min-width: 36px;
+    white-space: nowrap;
+}
+.schedule .offDay time b {
+    display: inline;
+    font-size: inherit;
+    font-weight: inherit;
+    color: inherit;
+    background: none;
+}
+.schedule .planOff {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 9px;
+    min-height: 30px;
+    font-size: 0.8125rem;
+}
+.schedule .planOff::before,
+.schedule .planOff::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--rule);
+}
+/* Days with a new length, before they are kept */
+.schedule .moved time,
+.schedule .moved time b,
+.schedule .moved .planOff {
+    color: var(--go);
+    font-weight: 600;
+}
+.schedule [aria-current].moved time b {
+    color: var(--on-go);
+}
+.schedule .planTip {
+    padding: 16px;
+    margin-bottom: 5px;
+    border-radius: 18px;
+    background: var(--paper);
+    box-shadow: var(--lift);
+}
+.schedule .planDays .planTip {
+    align-items: flex-start;
+}
+.schedule .planTip > svg {
+    color: var(--go);
+}
+.schedule .planTip h2 {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+.schedule .planTip p,
+.schedule .planChange p {
+    margin: 4px 0 12px;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+}
+.schedule .planTip .primary {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 0.9375rem;
+}
+.schedule .quietLink {
+    min-height: 44px;
+    padding: 0 8px;
+    color: var(--ink-2);
+    font-size: 0.9375rem;
+}
+.schedule .planChange {
+    position: sticky;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    z-index: 2;
+    display: grid;
+    margin-top: 16px;
+    padding: 18px;
+    border-radius: 20px;
+    background: var(--paper);
+    box-shadow: 0 8px 32px rgb(0 0 0 / 0.18);
+    outline: 1px solid var(--rule);
+}
+.schedule .planChange strong {
+    font-weight: 600;
+}
+.adjust {
+    display: grid;
+    gap: 14px;
+    margin-top: 12px;
+}
+.adjust .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.adjust .chip {
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 20px;
+    color: var(--ink-2);
+    background: var(--wash);
+    font-size: 0.9375rem;
+}
+dialog .adjust .askBar {
+    min-height: 52px;
+    padding: 0 4px 0 18px;
+    border-radius: 26px;
+}
+dialog .adjust .askBar .send {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+}
+dialog .adjust .askBar .send:not(:disabled) {
+    color: var(--on-go);
+    background: var(--go);
+}
+.adjust .said {
+    justify-self: end;
+    max-width: 85%;
+    margin: 0;
+    padding: 9px 14px;
+    border-radius: 18px 18px 5px 18px;
+    color: var(--ink);
+    background: var(--wash);
+}
+.adjust > .link {
+    justify-self: start;
+}
+@media (prefers-color-scheme: dark) {
+    .schedule .planBlock {
+        --tint: color-mix(in srgb, var(--day) 24%, #161d19);
+    }
+}

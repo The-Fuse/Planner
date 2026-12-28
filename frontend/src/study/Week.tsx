@@ -1,154 +1,266 @@
-import { useState } from 'react';
-import { addDays, format, parseISO } from 'date-fns';
-import { ChevronLeft, ChevronRight, PenLine, Check, Clock3, Play, Coffee, CalendarDays } from 'lucide-react';
-import {
-    State,
-    Topic,
-    suggest,
-    budget,
-    stamp,
-    label,
-    reviews,
-    names,
-    validRange,
-    projectWeek,
-    scheduledReviews,
-} from './model';
+// The calendar: today first, the coming weeks below it and finished days above.
+// The star changes it in plain words. Nothing is saved until Keep it.
+import './plan.css';
+import { CSSProperties, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { format, parseISO } from 'date-fns';
+import { State, Subject, DayPlan, Update, brief, budget, names, projectWeek, span, studied, tone } from './model';
+import { Glyph } from './Glyph';
+import { Cover } from './Cover';
+import { Adjust } from './Adjust';
+import { Change, dayName, describe, weakChapter } from './replan';
 
-export function practiceTopic(s: State, day: string) {
-    const ready = reviews(s).filter((r) => r.state.due <= day);
-    return (
-        ready.find((r) => ['again', 'hard'].includes(r.entry.rating))?.entry.topic ??
-        s.journal.findLast((e) => !e.quick)?.topic ??
-        s.selected ??
-        suggest(s)
-    );
-}
+const ahead = 8 * 7;
+// A tip that was put away stays away on this device until that chapter has new results.
+const hiddenKey = 'planner-tip-off';
+const hiddenTip = () => {
+    try {
+        return localStorage.getItem(hiddenKey);
+    } catch {
+        return null;
+    }
+};
+// The revision shares a line with the subject, so it uses the shorter name.
+const short = (s: Subject) => (s === 'Polity' || s === 'History' ? s : names[s]);
+
 export function Week({
     s,
     day,
-    edit,
-    practice,
-    revision,
-    start,
+    today,
+    openToday,
+    settings,
+    fit,
+    adjusted,
+    update,
+    say,
 }: {
     s: State;
     day: string;
-    edit: (day: string) => void;
-    practice: (t: Topic, id?: string) => void;
-    revision: () => void;
-    start: (t: Topic) => void;
+    today: { plan: DayPlan; revising?: Subject; revised: boolean };
+    openToday: () => void;
+    settings: () => void;
+    fit: (minutes: number) => DayPlan;
+    adjusted: (c: Change) => Partial<State>;
+    update: Update;
+    say: (text: string) => void;
 }) {
-    const [offset, set] = useState(0);
-    const days = projectWeek(s, day, offset);
-    const first = addDays(parseISO(day), offset * 7);
-    const choice = practiceTopic(s, day);
-    const counts = scheduledReviews(s, day);
+    const { revising, revised } = today;
+    const [asking, ask] = useState(false);
+    const [change, preview] = useState<Change>(); // shown on the calendar, not saved
+    const [hidden, hide] = useState(hiddenTip);
+    const shown = useMemo(() => (change ? { ...s, ...adjusted(change) } : s), [s, change]);
+    const length = budget(shown, parseISO(day));
+    const plan = length === budget(s, parseISO(day)) ? today.plan : fit(length);
+    const moved = (iso: string) =>
+        !!change && budget(shown, parseISO(iso)) !== budget(s, parseISO(iso));
+    const days = useMemo(
+        () => [...studied(s, day), ...projectWeek(shown, day, 0, { plan, revising }, ahead)],
+        [shown, day, JSON.stringify(plan), revising],
+    );
+    const found = useMemo(() => weakChapter(s, day, today), [s, day, JSON.stringify(plan)]);
+    const tip = !change && found?.id !== hidden ? found : undefined;
+    const top = useRef<HTMLDivElement>(null);
+    const list = useRef<HTMLOListElement>(null);
+    const [month, setMonth] = useState(day);
+    // Open with today under the month. Finished days are one scroll up.
+    useLayoutEffect(() => {
+        // On a wide screen the tip floats over the calendar, so today leads there.
+        const lead = matchMedia('(min-width: 900px)').matches ? '[aria-current]' : '.planTip, [aria-current]';
+        const row = list.current?.querySelector<HTMLElement>(lead);
+        if (!row || !row.previousElementSibling) return;
+        window.scrollTo(0, row.getBoundingClientRect().top + window.scrollY - top.current!.offsetHeight);
+    }, [day]);
+    // Bring the first changed day into view, with the day before it.
+    useEffect(() => {
+        if (!change) return;
+        const rows = Array.from(list.current!.children) as HTMLElement[];
+        const at = rows.findIndex((x) => x.classList.contains('moved'));
+        if (at < 0) return;
+        const row = rows[Math.max(0, at - 1)].getBoundingClientRect();
+        window.scrollTo(0, row.top + window.scrollY - top.current!.offsetHeight);
+    }, [change]);
+    // The month is that of the first day in view.
+    useEffect(() => {
+        function read() {
+            const edge = top.current!.getBoundingClientRect().bottom;
+            const rows = Array.from(list.current!.children) as HTMLElement[];
+            const first = rows.find(
+                (x) => !x.classList.contains('planTip') && x.getBoundingClientRect().bottom > edge + 12,
+            );
+            if (first?.dataset.day) setMonth(first.dataset.day);
+        }
+        read();
+        window.addEventListener('scroll', read, { passive: true });
+        return () => window.removeEventListener('scroll', read);
+    }, [days]);
     return (
-        <section className="schedule panel">
-            <div className="scheduleBar">
-                <div className="row arrows">
-                    <button
-                        aria-label="Previous week"
-                        disabled={offset <= -26}
-                        onClick={() => set(offset - 1)}
-                    >
-                        <ChevronLeft />
-                    </button>
-                    <button onClick={() => set(0)} title="Return to this week">
-                        <CalendarDays />
-                        {format(first, 'd MMM')} – {format(addDays(first, 6), 'd MMM')}
-                    </button>
-                    <button aria-label="Next week" disabled={offset >= 8} onClick={() => set(offset + 1)}>
-                        <ChevronRight />
-                    </button>
-                </div>
-                {choice && (
-                    <button className="secondary" onClick={() => practice(choice)}>
-                        <PenLine />
-                        Timed answer
-                    </button>
-                )}
+        <section className="schedule">
+            <div className="planTop" ref={top}>
+                <h1>{format(parseISO(month), 'MMMM')}</h1>
+                <button
+                    className="icon"
+                    aria-label="Change the plan"
+                    title="Change the plan"
+                    onClick={() => ask(true)}
+                >
+                    <Glyph name="ai" />
+                </button>
+                <button className="icon" aria-label="Settings" onClick={settings}>
+                    <Glyph name="settings" />
+                </button>
+                <ol className="weekNames wide" aria-hidden="true">
+                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => (
+                        <li key={x}>{x}</li>
+                    ))}
+                </ol>
             </div>
-            {days.map(({ iso, reading, entry }) => {
-                const d = parseISO(iso),
-                    mins = budget(s, d),
-                    t = reading?.topic;
-                const today = iso === day;
-                const count = counts.get(iso) ?? 0;
-                const canStart = today && !!mins && !entry && t;
-                const range =
-                    reading && validRange(reading) && !t?.starter
-                        ? ' · pp. ' + reading.from + '–' + reading.through
-                        : '';
-                return (
-                    <div key={iso} className={'scheduleRow' + (today ? ' today' : '')}>
-                        <time dateTime={iso}>
-                            <strong>{today ? 'Today' : format(d, 'EEE')}</strong>
-                            <small>{format(d, 'd MMM')}</small>
-                        </time>
-                        <div className="lessonGroup">
-                            <button className="lesson" onClick={() => (canStart ? start(t) : edit(iso))}>
-                                {t ? (
-                                    <>
-                                        <span>
-                                            {names[t.subject]}
-                                            {range}
-                                        </span>
-                                        <strong>{label(t)}</strong>
-                                    </>
-                                ) : (
-                                    <span>
-                                        {!mins ? (
-                                            <>
-                                                <Coffee /> Rest
-                                            </>
-                                        ) : iso < day ? (
-                                            'No session'
-                                        ) : (
-                                            'Open'
-                                        )}
+            <ol className="planDays" ref={list}>
+                {days.map(({ iso, reading, entry, plan, revising }, i) => {
+                    const d = parseISO(iso);
+                    const now = iso === day;
+                    const done = iso < day || (now && !!entry && (!plan.revise || revised));
+                    const topic = reading?.topic;
+                    const read = reading && !entry?.quick ? span(reading) : undefined;
+                    const pin = iso >= day ? shown.planned[iso] : undefined; // that day names the chapter
+                    const also = (iso < day || plan.revise > 0) && revising;
+                    const block = topic && (
+                        <>
+                            <Cover subject={topic.subject} />
+                            <span className="planText">
+                                <strong>{brief(topic)}</strong>
+                                <small>
+                                    {names[topic.subject]}
+                                    {also && ' · ' + (pin?.subject === also ? brief(pin) : short(also))}
+                                </small>
+                            </span>
+                            {read && (
+                                <>
+                                    <span className="planPages">
+                                        <span className="unseen">Pages </span>
+                                        {read.text}
                                     </span>
-                                )}
-                            </button>
-                            {count > 0 && (
-                                <button
-                                    className="link reviewCount"
-                                    onClick={revision}
-                                    aria-label={'Open Revision · ' + count + ' due ' + format(d, 'd MMM')}
-                                >
-                                    {count} {count === 1 ? 'review' : 'reviews'} due <ChevronRight />
-                                </button>
+                                    <span className="planLine" aria-hidden="true">
+                                        <i style={{ left: read.left + '%', width: read.width + '%' }} />
+                                    </span>
+                                </>
                             )}
-                        </div>
-                        {entry ? (
-                            <button title="View session" onClick={() => edit(iso)}>
-                                <Check /> {entry.quick ? 'Revision' : 'Studied'}
-                            </button>
-                        ) : iso >= day ? (
-                            <button
-                                className="editTime"
-                                aria-label={'Change time for ' + iso}
-                                onClick={() => edit(iso)}
-                            >
-                                <Clock3 /> {mins ? mins + 'm' : 'Rest'}
-                            </button>
-                        ) : (
-                            <span />
+                        </>
+                    );
+                    return (
+                        <Fragment key={iso}>
+                        {now && tip && (
+                            <li className="planTip" data-day={iso}>
+                                <Glyph name="ai" />
+                                <div>
+                                    <h2>{short(tip.topic.subject)} needs one more look</h2>
+                                    <p>
+                                        You got {tip.right} of {tip.total} MCQs right in {brief(tip.topic)}. Revise it
+                                        again {dayName(tip.on, day) === 'tomorrow' ? '' : 'on '}
+                                        {dayName(tip.on, day)}?
+                                    </p>
+                                    <div className="row">
+                                        <button
+                                            className="primary"
+                                            onClick={() => {
+                                                const kept = Object.entries(s.planned).filter(([x]) => x >= day);
+                                                update({
+                                                    planned: { ...Object.fromEntries(kept), [tip.on]: tip.topic },
+                                                });
+                                                say('Added to ' + dayName(tip.on, day));
+                                            }}
+                                        >
+                                            Add to {dayName(tip.on, day)}
+                                        </button>
+                                        <button
+                                            className="quietLink"
+                                            onClick={() => {
+                                                hide(tip.id);
+                                                try {
+                                                    localStorage.setItem(hiddenKey, tip.id);
+                                                } catch {
+                                                    /* hidden until the page is reopened */
+                                                }
+                                            }}
+                                        >
+                                            Not now
+                                        </button>
+                                    </div>
+                                </div>
+                            </li>
                         )}
-                        {canStart && (
-                            <button
-                                className="icon"
-                                aria-label="Start today’s chapter"
-                                onClick={() => start(t)}
-                            >
-                                <Play />
-                            </button>
-                        )}
+                        <li
+                            data-day={iso}
+                            style={{ '--weekday': d.getDay() || 7 } as CSSProperties}
+                            aria-current={now ? 'date' : undefined}
+                            className={
+                                (topic ? 'studyDay' : 'offDay') +
+                                (done ? ' done' : '') +
+                                (moved(iso) ? ' moved' : '') +
+                                (i > 0 && d.getDay() === 1 ? ' newWeek' : '')
+                            }
+                        >
+                            <time dateTime={iso}>
+                                {format(d, 'EEE')}{' '}
+                                {done && topic && (
+                                    <i className="wide" aria-hidden="true">
+                                        {format(d, 'd')}
+                                    </i>
+                                )}
+                                <b>
+                                    {done && topic ? (
+                                        <Glyph name="done" label={format(d, 'd') + ', done'} />
+                                    ) : (
+                                        format(d, 'd')
+                                    )}
+                                </b>
+                            </time>
+                            {!topic ? (
+                                <small className="planOff">Day off</small>
+                            ) : now ? (
+                                <button className={'planBlock ' + tone(topic.subject)} onClick={openToday}>
+                                    {block}
+                                </button>
+                            ) : (
+                                <div className={'planBlock ' + tone(topic.subject)}>{block}</div>
+                            )}
+                        </li>
+                        </Fragment>
+                    );
+                })}
+            </ol>
+            {change && (
+                <div className="planChange" aria-live="polite">
+                    {describe(change, day).map((line) => (
+                        <strong key={line}>{line}</strong>
+                    ))}
+                    <p>Your chapters move to fit. Nothing is skipped.</p>
+                    <div className="row">
+                        <button className="secondary" onClick={() => preview(undefined)}>
+                            Undo
+                        </button>
+                        <button
+                            className="primary grow"
+                            onClick={() => {
+                                update(adjusted(change));
+                                preview(undefined);
+                                say('Plan changed');
+                            }}
+                        >
+                            Keep it
+                        </button>
                     </div>
-                );
-            })}
-            <small className="estimate">Future pages are estimates. They adjust to where you stop.</small>
+                </div>
+            )}
+            {asking && (
+                <Adjust
+                    s={s}
+                    day={day}
+                    close={() => ask(false)}
+                    apply={(c) => {
+                        preview(c);
+                        ask(false);
+                    }}
+                />
+            )}
         </section>
     );
 }

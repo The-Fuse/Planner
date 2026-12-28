@@ -1,5 +1,5 @@
 import { useState, useContext } from 'react';
-import { BookOpen, Check, Trash2 } from 'lucide-react';
+import { Glyph } from './Glyph';
 import { PassageContext } from './PassageContext';
 import { Topic, Passage, label } from './model';
 import { sync } from './Connection';
@@ -23,26 +23,18 @@ export function BookSource({ topic, back }: { topic: Topic; back: () => void }) 
         sync.update({ passages: [passage, ...sync.snapshot().s.passages] });
         use(passage.id);
     }
+    const size = text.trim().length;
     return (
         <section className="bookSource">
-            <small>
-                {topic.subject} · {label(topic)}
-            </small>
-            <h2>Add context for this chapter</h2>
-            <p>
-                Paste a short passage or your own notes. Saved text syncs across devices. Select it to include
-                it in a tutor prompt.
-            </p>
             {passages.map((p) => (
                 <div key={p.id} className="sourceRow">
-                    <details className="extra">
-                        <summary>
-                            <BookOpen /> {p.title}
-                        </summary>
+                    <details className="quiet">
+                        <summary>{p.title}</summary>
                         <p className="writing">{p.text}</p>
                     </details>
-                    <button className="link" onClick={() => use(p.id)}>
-                        {selected?.id === p.id ? <Check /> : 'Use'}
+                    <button className="pick" aria-pressed={selected?.id === p.id} onClick={() => use(p.id)}>
+                        {selected?.id === p.id && <Glyph name="done" />}
+                        Use
                     </button>
                     {remove === p.id ? (
                         <button
@@ -63,43 +55,34 @@ export function BookSource({ topic, back }: { topic: Topic; back: () => void }) 
                             aria-label={'Remove ' + p.title}
                             onClick={() => confirm(p.id)}
                         >
-                            <Trash2 />
+                            <Glyph name="close" />
                         </button>
                     )}
                 </div>
             ))}
-            <label>
-                Source label (optional)
+            <textarea
+                aria-label="Text from your book"
+                rows={5}
+                placeholder="Paste a few lines from your book. ChatGPT will use them."
+                value={text}
+                onChange={(e) => write(e.target.value)}
+            />
+            {size > 0 && (
                 <input
-                    placeholder="Book and page, or a topic"
+                    aria-label="Name for this text"
+                    placeholder="Name it (optional)"
                     value={title}
                     maxLength={160}
                     onChange={(e) => name(e.target.value)}
                 />
-            </label>
-            <label>
-                Passage
-                <textarea
-                    rows={7}
-                    placeholder="Enter a few lines to study…"
-                    value={text}
-                    onChange={(e) => write(e.target.value)}
-                />
-            </label>
-            <small>
-                {text.trim().length} / 6,000 characters{' '}
-                {text.trim().length > 6000 ? '· Shorten the passage to save it.' : ''}
-            </small>
-            <div className="actions">
-                <button className="secondary" onClick={back}>
-                    Cancel
+            )}
+            {size > 6000 && <p role="alert">{size} of 6,000 characters. Shorten it to save.</p>}
+            <div className="go">
+                <button className="primary" onClick={save} disabled={!size || size > 6000}>
+                    Use this
                 </button>
-                <button
-                    className="primary"
-                    onClick={save}
-                    disabled={!text.trim() || text.trim().length > 6000}
-                >
-                    Save & use
+                <button className="link" onClick={back}>
+                    Cancel
                 </button>
             </div>
         </section>
