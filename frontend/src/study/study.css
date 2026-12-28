@@ -364,6 +364,19 @@ svg.lucide {
 header {
     padding-top: env(safe-area-inset-top);
 }
+/* Solid behind the clock. With nothing solid there, an iPhone fades the page with its own glass,
+   or lets it run under the clock. A subject's page keeps its painting up to the edge. */
+.topEdge {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 2;
+    height: max(6px, env(safe-area-inset-top));
+    background: var(--bg);
+    pointer-events: none;
+}
+.planner:has(.subject) .topEdge {
+    display: none;
+}
 .bar {
     display: flex;
     align-items: center;

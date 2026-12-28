@@ -380,6 +380,7 @@ function Dashboard() {
     return (
         <div className="planner">
             <header>
+                <i className="topEdge" aria-hidden="true" />
                 <div className="container bar">
                     <nav aria-label="Planner">
                         {nav.map((key) => (

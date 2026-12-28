@@ -55,7 +55,8 @@
         width: 20px;
         height: 20px;
     }
-    .navLine {
+    .navLine,
+    .topEdge {
         display: none;
     }
     .profile,
