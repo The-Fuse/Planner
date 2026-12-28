@@ -3,7 +3,7 @@ import { useEffect, useState, ReactNode } from 'react';
 import { download } from './sync';
 import { Modal } from './Session';
 import { Glyph } from './Glyph';
-import { Cover } from './Cover';
+import { Cover, lastPlace } from './Cover';
 
 export { sync, usePlan };
 // Saving is expected to work, so it says nothing. Only trouble is worth a mark.
@@ -25,10 +25,14 @@ export function Connection({ children }: { children: ReactNode }) {
     const retry = () => void sync.retry();
     if (!ready && status === 'loading')
         return (
-            <div className="connecting plannerGate">
-                <Cover subject="Geography" />
-                <Status />
-            </div>
+            <main className="opening" aria-busy="true">
+                <Cover subject={lastPlace()} />
+                <div className="openingText" aria-live="polite">
+                    <i aria-hidden="true" />
+                    <p>Opening your planner</p>
+                    <small>The first open can take up to a minute.</small>
+                </div>
+            </main>
         );
     const content =
         status === 'locked' ? (

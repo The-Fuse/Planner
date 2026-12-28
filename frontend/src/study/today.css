@@ -195,7 +195,7 @@
     min-height: 36px;
     font-size: 0.9375rem;
 }
-.daily .now + .padded {
+.daily .now ~ :is(.padded, .alsoToday) {
     margin-top: 16px;
 }
 .planner .tick {

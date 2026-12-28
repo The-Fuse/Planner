@@ -135,7 +135,7 @@ button:disabled {
     opacity: 0.35;
     cursor: default;
 }
-:focus-visible {
+:where(:not(dialog)):focus-visible {
     outline: 2px solid var(--go);
     outline-offset: 3px;
     border-radius: 4px;
@@ -376,7 +376,7 @@ nav {
     inset: auto 0 0 0;
     z-index: 3;
     display: flex;
-    padding: 4px 12px calc(4px + env(safe-area-inset-bottom));
+    padding: 4px 12px max(4px, env(safe-area-inset-bottom) - 14px); /* the labels sit just above the home line */
     background: var(--paper);
     border-top: 1px solid var(--rule);
 }
@@ -562,16 +562,66 @@ label.secondary {
     color: var(--paper);
     font-size: 0.9375rem;
 }
-.connecting,
 .gate {
     margin: 18vh auto;
     width: min(100% - 40px, 400px);
 }
-.connecting {
-    text-align: center;
+/* Opening: Today's card in Today's place, before its words arrive. A quick open shows only the painting;
+   the line and the words come in when there is really something to wait for. */
+.opening {
+    width: min(100% - 40px, 720px);
+    min-height: 358px;
+    margin: calc(66px + env(safe-area-inset-top)) auto 0;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 20px;
+    background: var(--paper);
 }
-.connecting .sync {
-    font: 0.875rem var(--sans);
+.opening .cover {
+    height: 164px;
+}
+.openingText {
+    padding: 28px 18px;
+}
+.openingText i {
+    display: block;
+    position: relative;
+    width: 132px;
+    height: 3px;
+    margin-bottom: 18px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--wash);
+    animation: openingIn 0.4s 0.5s both;
+}
+.openingText i::after {
+    content: '';
+    position: absolute;
+    inset: 0 60% 0 0;
+    border-radius: 2px;
+    background: var(--go);
+    animation: openingLine 1.5s ease-in-out infinite alternate;
+}
+.openingText p {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    animation: openingIn 0.4s 0.8s both;
+}
+.openingText small {
+    font-size: 0.9375rem;
+    color: var(--ink-2);
+    animation: openingIn 0.4s 5s both;
+}
+@keyframes openingIn {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes openingLine {
+    to {
+        transform: translateX(150%);
+    }
 }
 .offline {
     text-align: center;

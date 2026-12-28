@@ -35,6 +35,8 @@ Chapters is a plain list in book order: number, name in regular weight, pages, a
 
 Notes are for reading, so they use a book face (`--read`) with a thin grey line beside each note, the same on the chapter page and the Notes page. They are shown exactly as saved: no labels, bullets or bold added. Recall sits at the top right and nothing else floats over the text. Mistakes never shows the earlier wrong choice.
 
+Opening the app starts on the painting Today last showed, in the place Today will show it, with a thin moving line. Its words come only when there is a real wait.
+
 ## Desktop
 
 Everything from 900 px up is in `desktop.css`; nothing in it touches the phone. `useWide` (`wide.ts`) is for the few places where the markup differs.

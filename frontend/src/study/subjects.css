@@ -3,7 +3,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 8px;
+    min-height: 44px;
+    margin-bottom: 14px;
 }
 .subjectsTop h1 {
     flex: 1;

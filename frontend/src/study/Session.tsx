@@ -51,6 +51,7 @@ export function Modal({
         place();
         window.addEventListener('resize', place);
         el.showModal();
+        el.focus(); // the panel itself, or the browser picks its first button and rings it
         // Once open, the painting stays still when the work beside it changes.
         const id = setTimeout(() => (el.dataset.settled = ''), 1500);
         return () => {
@@ -62,6 +63,7 @@ export function Modal({
     return (
         <dialog
             ref={ref}
+            tabIndex={-1}
             className={full ? (bare ? 'workspace bare' : 'workspace') : undefined}
             aria-label={title}
             onPointerDown={(e) => {

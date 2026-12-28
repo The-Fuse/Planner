@@ -52,7 +52,7 @@ import { Session, Modal } from './Session';
 import { Review, McqRound } from './Revise';
 import { Glyph } from './Glyph';
 import { NavIcon } from './NavIcon';
-import { Cover } from './Cover';
+import { Cover, rememberPlace } from './Cover';
 import './study.css';
 import './today.css';
 import './desktop.css';
@@ -376,6 +376,7 @@ function Dashboard() {
     const now = tasks.find((t) => t.key === lead);
     const upNext = tasks.find((t) => t.open);
     const place = (now ?? tomorrow ?? topic).subject; // the painting Today shows
+    useEffect(() => rememberPlace(place), [place]);
     return (
         <div className="planner">
             <header>

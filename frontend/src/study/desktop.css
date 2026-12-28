@@ -93,6 +93,7 @@
     .daily .now {
         display: contents;
     }
+    .opening .cover,
     .daily .now > .cover,
     .subject:not(.chapter) .place .cover {
         position: fixed;
@@ -103,6 +104,7 @@
         object-position: 50% 60%;
         animation: paint 0.5s var(--ease);
     }
+    .opening::after,
     .daily .now::after,
     .subject:not(.chapter) .place::after {
         content: '';
@@ -110,6 +112,37 @@
         inset: 0;
         z-index: -1;
         background: var(--fade);
+    }
+    .daily .now > .cover {
+        animation: none; /* it is already there from opening */
+    }
+    .opening {
+        position: fixed;
+        inset: 0;
+        width: auto;
+        margin: 0;
+        border-radius: 0;
+        background: none;
+        isolation: isolate;
+    }
+    .openingText {
+        position: absolute;
+        bottom: clamp(32px, 7dvh, 64px);
+        left: var(--side);
+        padding: 0;
+        color: #fff;
+    }
+    .openingText p {
+        font-size: 1.25rem;
+    }
+    .openingText small {
+        color: rgba(255, 255, 255, 0.82);
+    }
+    .openingText i {
+        background: rgba(255, 255, 255, 0.28);
+    }
+    .openingText i::after {
+        background: var(--mint);
     }
     @keyframes paint {
         from {
@@ -1278,6 +1311,7 @@
     }
 }
 @media (min-width: 900px) and (prefers-color-scheme: dark) {
+    .opening .cover,
     .daily .cover,
     dialog .stage > .cover,
     .subject .place .cover,
