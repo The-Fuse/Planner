@@ -4,7 +4,10 @@ import os
 import secrets
 from contextlib import closing
 from datetime import date
-from typing import Dict, List, Literal, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
+
+# pydantic 1.10.7 on Python 3.9 only recognises typing_extensions' Literal.
+from typing_extensions import Literal
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
