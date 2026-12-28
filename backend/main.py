@@ -21,7 +21,10 @@ from storage import (
     load_confidence, set_confidence,
 )
 
+from study import router as study_router
+
 app = FastAPI()
+app.include_router(study_router)
 
 # "block_times" holds a JSON map of "YYYY-MM-DD_SlotName" → decimal start hour:
 # blocks the user moved off their default window, so the phone and the iPad

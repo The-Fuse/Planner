@@ -43,6 +43,16 @@ def init_db():
 
         print(f"Initializing database (type: {db_type})...")
 
+        # Single-user study planner. Never expose journal data through /preferences.
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS study_workspace (
+                id INTEGER PRIMARY KEY,
+                revision BIGINT NOT NULL,
+                mutation VARCHAR(80) NOT NULL,
+                payload TEXT NOT NULL
+            )
+        """)
+
         # Create progress table
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS progress (

@@ -6,9 +6,13 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./backend:/app
+      - planner-data:/data
     environment:
       - PORT=8000
+      - DATABASE_URL
+      - DATABASE_PATH=/data/progress.db
+      - PLANNER_ACCESS_KEY
+      - ALLOWED_ORIGINS
 
   frontend:
     build: ./frontend
@@ -16,3 +20,6 @@ services:
       - "5173:80"
     depends_on:
       - backend
+
+volumes:
+  planner-data:

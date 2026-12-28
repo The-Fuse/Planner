@@ -12,3 +12,5 @@ progress.json
 # iOS build artifacts
 frontend/ios/App/build/
 frontend/ios/App/CapApp-SPM/build/
+
+/backend/.local/

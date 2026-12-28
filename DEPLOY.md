@@ -1,59 +1,38 @@
-# Deployment Guide
+# UPSC Planner deployment
 
-This application is containerized using Docker, making it easy to deploy to any platform that supports Docker containers (e.g., Render, Railway, DigitalOcean, AWS).
+For a private local preview and test commands, see [Study planner](docs/study.md).
 
-## Prerequisites
-- Docker and Docker Compose installed on your machine.
+## Hosted web app
 
-## Local Deployment
-To run the application locally using Docker:
+1. Back up the existing database. Keep the same FastAPI service and persistent `DATABASE_URL`. Run the backend from `backend/` with Python 3.11, `pip install -r requirements.txt` and `uvicorn main:app --host 0.0.0.0 --port "$PORT"`. Startup creates the additional study table without replacing previous progress.
+2. Configure a private random `PLANNER_ACCESS_KEY` on the backend only. For example, generate one with `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. Keep it in a password manager. Leave `PLANNER_LOCAL` unset. Set `ALLOWED_ORIGINS` to the exact frontend origin, including the scheme. Use HTTPS. The new access key covers the study workspace. Legacy routes keep their prior behavior and need separate access controls if exposed.
+3. Build the static frontend from `frontend/` with `npm ci && npm run build` and publish `dist/`. Set `VITE_API_URL` to the HTTPS backend origin for a split deployment. The checked-in production environment points at the previous Render service. Never put the private access key or database URL in a frontend variable.
+4. On each personal device, open the same frontend and enter the backend key once. Verify a change on a second device after the first reports Synced. Export a backup before restoring a local preview into a shared database.
 
-1.  **Build and Start**:
-    ```bash
-    docker-compose up --build
-    ```
-2.  **Access the App**:
-    - Frontend: `http://localhost:5173`
-    - Backend API: `http://localhost:8000`
+## Docker Compose
 
-## Deploying to Render (Free Tier)
+Set `PLANNER_ACCESS_KEY` and the existing `DATABASE_URL` in the environment, then use `docker compose up --build`. Nginx forwards /api to FastAPI. Without PostgreSQL the Compose setup uses the named planner-data volume. If migrating an earlier SQLite deployment, copy its backed-up database into that volume before starting the app. Never use an ephemeral filesystem for production progress.
 
-Render is a great option for free hosting. You will deploy the backend and frontend as separate services.
+## ChatGPT across your personal devices
 
-### 1. Backend Service
-1.  Create a new **Web Service** on Render.
-2.  Connect your GitHub repository.
-3.  **Root Directory**: `backend`
-4.  **Runtime**: Python 3
-5.  **Build Command**: `pip install -r requirements.txt`
-6.  **Start Command**: `uvicorn main:app --host 0.0.0.0 --port 10000`
-7.  **Environment Variables**:
-    - `PYTHON_VERSION`: `3.9.0`
+**Public web deployment.** The regular hosted service never receives ChatGPT credentials. Use Copy study prompt, open ChatGPT on the device with your existing account, send the prompt and paste the complete reply into Use reply. For questions and weekly tests, include the entire structured reply. Only choose Save note if you want to keep the explanation. This works without an API billing account. Direct plan access for a remotely hosted product requires separate eligibility under [OpenAI's integration guide](https://developers.openai.com/siwc/token-sharing-open-source).
 
-### 2. Frontend Service
-1.  Create a new **Static Site** on Render.
-2.  Connect your GitHub repository.
-3.  **Root Directory**: `frontend`
-4.  **Build Command**: `npm install && npm run build`
-5.  **Publish Directory**: `dist`
-6.  **Rewrite Rules**:
-    - Source: `/*`
-    - Destination: `/index.html`
-    - Action: `Rewrite`
+**Private Mac deployment.** For direct study actions from your own phone or tablet, the optional personal server keeps inference on the Mac where you signed in. The Mac must be awake and online. Use [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) on a personal network with access limited to your own devices. Check [personal plan eligibility](https://tailscale.com/pricing) first. Keep this separate from the public deployment. Never expose the development server, forward port 8000, enable Funnel, or deploy the Mac credential directory.
 
-### 3. Connecting Frontend to Backend
-In your frontend code (`App.tsx`), the API URL defaults to the production URL (`https://planner-936q.onrender.com`). For local development, it uses `VITE_API_URL`.
+1. Run the local planner and connect ChatGPT on the Mac once as described in [the study guide](docs/study.md). In [ChatGPT usage](https://chatgpt.com/settings/usage), disable app credit spending and set the Planner app limit below 100% if available. Confirm after checking this on the first local request. The Mac can remember this check but cannot inspect or enforce the current OpenAI switches. [OpenAI explains the limits](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites). No fallback to a pay-as-you-go key exists.
+2. Stop the development backend before switching to the private host. Only one process should manage the local OAuth session. Install Tailscale on your devices, use your personal account, and enable HTTPS for the private network. Use the Mac's full HTTPS origin without a trailing slash and your exact Tailscale login. Put a unique random planner key of at least 32 characters in your password manager. Keep all values out of git.
+3. Build from the repository root with Node 22. The private launcher serves its own study API. It uses the same Mac database by default. To share with the public planner set the same persistent PostgreSQL DATABASE_URL on both backends after backing up and checking existing progress. Use separate access keys for the two sites.
 
-**Recommended**: Use an environment variable.
-1.  Create `.env` in `frontend`:
-    ```
-    VITE_API_URL=https://your-backend-service.onrender.com
-    ```
-2.  Update `App.tsx` to use `import.meta.env.VITE_API_URL`.
-
-## Deploying with Docker (VPS)
-If you have a VPS (e.g., DigitalOcean Droplet), you can simply clone the repo and run:
-```bash
-docker-compose up -d --build
+```sh
+(cd frontend && npm ci && VITE_API_URL='' npm run build)
+cd backend
+venv/bin/python -m pip install -r requirements-local.txt
+unset PLANNER_LOCAL
+export PLANNER_PERSONAL_ORIGIN='https://your-mac.your-network.ts.net'
+export PLANNER_OWNER_LOGIN='your-tailscale-login'
+# Provide PLANNER_ACCESS_KEY through your private shell environment or password manager.
+venv/bin/python personal.py
 ```
-The app will be available on port 5173 (frontend) and 8000 (backend).
+
+4. In a second terminal run `tailscale serve --bg 8020`. Verify the HTTPS URL with `tailscale serve status` and open it on each authorised device. Enter the planner key once per device. The private endpoint requires loopback traffic from Serve, an exact owner identity and origin, the study client header and the planner key. Only study sync and review are enabled. Account management stays in the local preview. If reconnecting is necessary, stop the private host, reconnect through the preview and restart the private host.
+5. Before relying on this setup, try a draft handoff, a missed MCQ, a weekly test and one tutor request from an actual phone. Confirm another account cannot open it. Stop private access with `tailscale serve --https=443 off` for this dedicated Serve listener and stop the Python process. No Tailscale setup is run automatically.
