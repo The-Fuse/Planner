@@ -7,7 +7,7 @@ Every book is a place with a path to its summit. The paintings carry the charact
 - **Paintings.** `src/study/covers/<subject>.webp`, 1200 px wide, about 85 KB, drawn by `Cover.tsx`. A new book needs one hill right of centre, a winding path to the top and quiet sky at the upper left. They were generated with an image model; no people, flags or text.
 - **Progress.** A thin line along a painting's bottom edge with a plain count (`3 / 15`). White on a poster.
 - **Colour.** Tokens are at the top of `study.css` and follow the device's light or dark setting. Green (`--go`) means the next step, the current item or done. A subject's own colour (`--c`) appears only as a small label.
-- **Type.** On a wide screen, the system typeface, 17 px body, bold titles. On a phone, Figtree (`fonts/`, kept in the app, with its licence), 5% smaller throughout (`phone.css`): a chapter's name and the green button are semibold, other names medium, and subject, pages and time regular, so a name fits on one line.
+- **Type.** Figtree everywhere (`fonts/`, kept in the app, with its licence), 17 px body on a wide screen and 5% smaller throughout on a phone (`phone.css`). Titles are semibold, never bold. A chapter's name and the green button are semibold, other names medium, and subject, pages and time regular, so a name fits on one line.
 - **Bottom bar.** Three outline icons (`NavIcon.tsx`, `nav.css`). The open page's icon turns solid, and a short green line slides to it along the top edge. On a wide screen the menu is a pill at the top centre instead.
 - **Surfaces.** White cards with a 20 px radius on a soft grey-green page. Rows inside a card are split by a thin line.
 - **Touch.** Targets are at least 44 px. Nothing scrolls sideways at 390 px.

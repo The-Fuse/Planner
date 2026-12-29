@@ -530,11 +530,6 @@ function Dashboard() {
                                                 {now.action} <Glyph name="next" />
                                             </button>
                                             {lead === swapKey && swap}
-                                            {now.kind === 'Study' && (
-                                                <button className="link change" onClick={() => go('Subjects')}>
-                                                    Change chapter
-                                                </button>
-                                            )}
                                         </div>
                                     </>
                                 ) : (

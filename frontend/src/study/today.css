@@ -73,12 +73,6 @@
 .daily .now {
     overflow: hidden;
 }
-/* A phone changes chapter from Subjects, so today's card keeps to its one button. */
-@media (max-width: 899px) {
-    .daily .nowActions .change {
-        display: none;
-    }
-}
 .daily .now > .cover {
     height: 260px;
 }
@@ -331,7 +325,7 @@
     text-overflow: ellipsis;
 }
 .dayRows li b {
-    font-weight: 600;
+    font-weight: 500;
 }
 .dayRows li small {
     color: var(--ink-2);

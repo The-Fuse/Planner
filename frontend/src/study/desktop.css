@@ -221,7 +221,7 @@
         -webkit-line-clamp: 3;
         font-size: clamp(2.25rem, 4.4vw, 5rem);
         line-height: 1.04;
-        letter-spacing: -0.035em;
+        letter-spacing: -0.022em;
         text-wrap: balance;
     }
     .daily .nowText p {
@@ -233,7 +233,7 @@
     .subject .doNow p {
         margin: 0 0 8px;
         font-size: 1.0625rem;
-        font-weight: 600;
+        font-weight: 500;
         color: #bfe8d2;
     }
     .daily .nowActions {
@@ -379,8 +379,8 @@
     .schedule .planTop h1,
     .subjectsTop h1 {
         font-size: 1.75rem;
-        font-weight: 700;
-        letter-spacing: -0.02em;
+        font-weight: 600;
+        letter-spacing: -0.012em;
     }
     .schedule .planTop .icon:nth-of-type(n),
     .subjectsTop .icon {
@@ -434,7 +434,7 @@
     .schedule .planDays time i {
         min-height: 0;
         margin: 0;
-        font: 650 1rem/1 var(--sans);
+        font: 600 1rem/1 var(--sans);
         font-variant-numeric: tabular-nums;
     }
     .schedule .planDays time i {
@@ -476,6 +476,7 @@
     }
     .schedule .planText strong {
         max-width: none;
+        font-weight: 500;
         line-height: 1.2;
     }
     .schedule .planText small {
@@ -664,7 +665,7 @@
         padding: 0;
         font-size: clamp(1.625rem, 2vw, 2.25rem);
         line-height: 1.2;
-        letter-spacing: -0.025em;
+        letter-spacing: -0.016em;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
@@ -1157,7 +1158,7 @@
         color: var(--ink);
         font-size: 1.625rem;
         line-height: 1.26;
-        letter-spacing: -0.018em;
+        letter-spacing: -0.012em;
     }
     dialog .bigAsk[data-long] {
         font-size: 1.3125rem;
@@ -1235,7 +1236,7 @@
     }
     dialog .mcqText h3 {
         font-size: 1.4375rem;
-        font-weight: 600;
+        font-weight: 500;
         line-height: 1.38;
     }
     dialog .answerDock .primary {

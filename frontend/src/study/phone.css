@@ -1,31 +1,10 @@
-/* Type on a phone, loaded last. Figtree, a step smaller than on a wide screen: a chapter's name and the
-   next step keep their weight, other names are medium, and what supports them is regular. See docs/design.md. */
-@font-face {
-    font-family: Figtree;
-    src: url('./fonts/figtree.woff2') format('woff2');
-    font-weight: 400 700;
-    font-display: swap;
-}
-/* Letters such as those in Vaiśeṣika. Fetched only when a page has one. */
-@font-face {
-    font-family: Figtree;
-    src: url('./fonts/figtree-ext.woff2') format('woff2');
-    font-weight: 400 700;
-    font-display: swap;
-    unicode-range: U+0100-02BA, U+1E00-1E9F;
-}
+/* Type on a phone, loaded last: a step smaller than on a wide screen. A chapter's name and the next step keep
+   their weight, other names are medium, and what supports them is regular. See docs/design.md. */
 @media (max-width: 899px) {
     :root {
         /* Every size is in rem, so this takes the inner screens down together. Fields stay above 16px,
            or the iPhone zooms in when one is tapped. */
         font-size: 95%;
-        --sans: Figtree, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    }
-    h1,
-    h2,
-    .display {
-        font-weight: 600;
-        letter-spacing: -0.012em;
     }
     .daily .nowText h2 {
         font-size: 21.5px;
