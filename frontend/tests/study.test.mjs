@@ -54,7 +54,7 @@ const save = (s, d, score = 'good', quick = false) => ({
 
 test('all indexed chapters have distinct keys and valid drafts', () => {
     const records = subjects.filter((x) => x !== 'Geography').flatMap((x) => book(initial, x));
-    assert.equal(records.length, 201);
+    assert.equal(records.length, 213);
     assert.equal(new Set(records.map((x) => x.id)).size, records.length);
     assert.equal(first.chapter, '1. The Nature of Greek Philosophy');
     for (const topic of records) {
@@ -392,4 +392,13 @@ test('the calendar runs to the last planned chapter', () => {
     assert.equal(plan[plan.length - 1].iso, last);
     assert.ok(plan.length > 56);
     assert.equal(wholePlan(s, dayOne, undefined, plan.length + 5).length, plan.length + 5);
+});
+
+test('Polity has all 92 chapters, in order and without a gap in its pages', () => {
+    const polity = book(initial, 'Polity');
+    assert.equal(polity.length, 92);
+    polity.forEach((t, i) => {
+        assert.ok(t.chapter.startsWith(i + 1 + '. '));
+        assert.equal(t.start, i ? polity[i - 1].end + 1 : 1);
+    });
 });

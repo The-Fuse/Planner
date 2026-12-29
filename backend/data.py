@@ -221,3 +221,21 @@ subjects_data = {
         {"chapter": "31. India Through the Eyes of Foreign Travellers", "start": 521, "end": 542, "hardness": 2.0}
     ]
 }
+
+# Chapters 1 to 12 of Laxmikanth, 7th edition, for the study planner only: the classic plan was built without them.
+# The pages are worked out from each chapter's length, not read from the book. A chapter is known by its
+# first page, so correcting one here must also carry over what was saved under the old page.
+polity_opening = [
+    {"chapter": "1. Historical Background", "start": 1, "end": 10, "hardness": 2.6},
+    {"chapter": "2. Making of the Constitution", "start": 11, "end": 20, "hardness": 2.6},
+    {"chapter": "3. Concept of the Constitution", "start": 21, "end": 25, "hardness": 3.2},
+    {"chapter": "4. Salient Features of the Constitution", "start": 26, "end": 41, "hardness": 3.0},
+    {"chapter": "5. Preamble of the Constitution", "start": 42, "end": 48, "hardness": 3.0},
+    {"chapter": "6. Union and its Territory", "start": 49, "end": 61, "hardness": 2.8},
+    {"chapter": "7. Citizenship", "start": 62, "end": 72, "hardness": 3.4},
+    {"chapter": "8. Fundamental Rights", "start": 73, "end": 105, "hardness": 4.6},
+    {"chapter": "9. Directive Principles of State Policy", "start": 106, "end": 117, "hardness": 3.4},
+    {"chapter": "10. Fundamental Duties", "start": 118, "end": 122, "hardness": 2.0},
+    {"chapter": "11. Amendment of the Constitution", "start": 123, "end": 126, "hardness": 3.6},
+    {"chapter": "12. Basic Structure of the Constitution", "start": 127, "end": 130, "hardness": 4.4},
+]

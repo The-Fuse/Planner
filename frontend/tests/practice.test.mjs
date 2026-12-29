@@ -33,7 +33,7 @@ const {
     createDraft,
     combineDrafts,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
-const t = book(initial, 'Polity')[0];
+const t = book(initial, 'Polity').find((x) => x.start === 131); // Parliamentary System
 const mcq = { question: 'Which?', options: ['A', 'B', 'C', 'D'], correct: 2, why: 'Reason' };
 const parse = (values) => parsePractice(t, 'mcq', 'Cabinet', JSON.stringify(values), 'sample');
 test('old workspaces load, generated MCQs need four distinct choices and a valid key', () => {
