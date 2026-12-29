@@ -8,6 +8,7 @@ import {
     book,
     chapterAsk,
     createDraft,
+    finder,
     finish,
     position,
     reviews,
@@ -107,4 +108,14 @@ export function mistakes(s: State, day: string, subject: Subject, topic?: Topic)
 export function returns(due: string, day: string) {
     const n = differenceInCalendarDays(parseISO(due), parseISO(day));
     return n < 1 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days';
+}
+
+// Notes with every word searched for, in book order.
+export function findNotes(s: State, search: string, list: Subject[]) {
+    const has = finder(search);
+    return list
+        .flatMap((x) => subjectNotes(s, x))
+        .flatMap((c) => c.notes.map((n) => ({ topic: c.topic, text: (n.title ? n.title + ' ' : '') + n.text })))
+        .filter((n) => has(n.text))
+        .slice(0, 30);
 }

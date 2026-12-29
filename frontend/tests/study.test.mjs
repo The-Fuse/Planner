@@ -127,6 +127,8 @@ test('a short workday preserves recall without squeezing in a third step', () =>
 test('search finds chapters across subjects, respects filters and indexes new Geography rows', () => {
     assert.ok(findChapters(initial, 'economics introduction').some((t) => t.subject === 'Economy'));
     assert.equal(findChapters(initial, 'plate tectonics', 'History').length, 0);
+    assert.equal(findChapters(initial, 'economics', 'Economy').length, 1); // only the chapter with it in its name
+    assert.equal(findChapters(initial, 'vaisesika', 'Indian Philosophy').length, 1);
     const s = { ...initial, geo: parseIndex('Coastal processes | 4-9'), geoTitle: 'World atlas' };
     assert.equal(findChapters(s, 'atlas coastal')[0].start, 4);
     assert.equal(findChapters(s, 'plate tectonics').length, 0);

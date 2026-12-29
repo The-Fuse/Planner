@@ -9,7 +9,7 @@ import { Mistakes } from './Mistakes';
 import { PastTests, PastWork } from './Past';
 import { BookRows, Chapters, FreshnessStrip } from './Chapters';
 import { ChapterNotesText, Notes, RecallToggle, chapterLine } from './Notes';
-import { Held, chapterNotes, held, mistakes, subjectNotes } from './memory';
+import { Held, chapterNotes, findNotes, held, mistakes, subjectNotes } from './memory';
 import { unfinished } from './learning';
 import { mcqTitle } from './practice';
 import { papers, syllabus } from './questions';
@@ -137,6 +137,7 @@ export function Subjects({
     const [picked, pick] = useState<Topic>(); // and the chapter opened from its list
     const wide = useWide();
     const [q, setQ] = useState('');
+    const [look, setLook] = useState<string>(); // what is searched for inside one book, kept while a result is open
     const [past, showPast] = useState(false);
     // Going back returns to the same place on the page before.
     const trail = useRef<number[]>([]);
@@ -168,15 +169,7 @@ export function Subjects({
     }
     const query = q.trim();
     const found = query ? findChapters(s, query) : [];
-    const words = query.toLowerCase().split(/\s+/);
-    const inNotes = query
-        ? examPapers
-              .flatMap(([, list]) => list)
-              .flatMap((x) => subjectNotes(s, x))
-              .flatMap((c) => c.notes.map((n) => ({ topic: c.topic, text: (n.title ? n.title + ' ' : '') + n.text })))
-              .filter((n) => words.every((w) => n.text.toLowerCase().includes(w)))
-              .slice(0, 30)
-        : [];
+    const inNotes = query ? findNotes(s, query, examPapers.flatMap(([, list]) => list)) : [];
     function endSearch() {
         setQ('');
         setSearching(false);
@@ -308,9 +301,11 @@ export function Subjects({
                                 title={names[subject]}
                                 back={() => back(() => setView('home'))}
                                 backTo={'Back to ' + names[subject]}
-                                search={() => setSearching(true)}
+                                search={() => into(() => setLook(''))}
                             />
                         }
+                        look={look}
+                        setLook={(x) => (x === undefined ? back(() => setLook(x)) : setLook(x))}
                         pick={(t) => into(() => setTopic(t))}
                         action={
                             next?.run && next.action

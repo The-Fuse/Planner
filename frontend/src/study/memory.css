@@ -381,6 +381,16 @@
     padding: 4px 0 96px;
     list-style: none;
 }
+/* Searching inside the book: matches close up, with no button to leave room for */
+.chapterBook .pageBar .search {
+    margin-bottom: 0;
+}
+.chapterBook:has(.search) .chapterDays {
+    padding-bottom: 12px;
+}
+.chapterBook .sectionTitle {
+    margin: 14px 0 2px;
+}
 .chapterDays button {
     display: flex;
     flex-wrap: wrap;

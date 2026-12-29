@@ -2,8 +2,8 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { addDays, format, parseISO } from 'date-fns';
 import { Glyph } from './Glyph';
-import { Held, chapterNotes, mistakes } from './memory';
-import { State, Subject, Topic, brief, clock, label, ordinal, position, readingLeft, reviseMinutes, stamp } from './model';
+import { Held, chapterNotes, findNotes, mistakes } from './memory';
+import { State, Subject, Topic, brief, clock, findChapters, label, names, ordinal, position, readingLeft, reviseMinutes, stamp } from './model';
 
 export function FreshnessStrip({ rows, at }: { rows: Held[]; at?: number }) {
     return (
@@ -79,6 +79,8 @@ export function Chapters({
     days,
     current,
     place,
+    look,
+    setLook,
     pick,
     action,
 }: {
@@ -89,6 +91,8 @@ export function Chapters({
     days: Record<string, [string, string]>;
     current?: Topic; // the chapter the button is for
     place: ReactNode;
+    look?: string; // the search, which takes the painting's place while it is open
+    setLook: (x?: string) => void;
     pick: (topic: Topic) => void;
     action?: { label: string; run: () => void };
 }) {
@@ -118,14 +122,44 @@ export function Chapters({
     const revising = s.revise.includes(subject);
     // Far into a long book, open at the chapter to do now. Coming back from a chapter keeps the place.
     useEffect(() => {
+        if (look !== undefined) return;
         const row = list.current?.querySelector('[aria-current]')?.getBoundingClientRect();
         if (row && !window.scrollY && row.bottom > window.innerHeight - 120)
             window.scrollTo(0, row.top - window.innerHeight / 3);
     }, []);
+    const searching = look !== undefined;
+    const query = look?.trim();
+    const found = query ? new Set(findChapters(s, query, subject).map((t) => t.id)) : undefined;
+    const inNotes = query ? findNotes(s, query, [subject]) : [];
     return (
         <div className="subject chapterBook">
-            {place}
-            {rows.length > 1 && (
+            {searching ? (
+                <div className="pageBar">
+                    <h1 className="unseen">{names[subject]}</h1>
+                    <div className="search">
+                        <Glyph name="search" />
+                        <input
+                            autoFocus
+                            type="search"
+                            enterKeyHint="search"
+                            aria-label={'Search ' + names[subject]}
+                            placeholder={'Search ' + names[subject]}
+                            value={look}
+                            onChange={(e) => setLook(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Escape') setLook();
+                                if (e.key === 'Enter') e.currentTarget.blur(); // the results are already there
+                            }}
+                        />
+                        <button className="icon" aria-label="Close search" onClick={() => setLook()}>
+                            <Glyph name="close" />
+                        </button>
+                    </div>
+                </div>
+            ) : (
+                place
+            )}
+            {!searching && rows.length > 1 && (
                 <div className="slider" ref={bar}>
                     <FreshnessStrip rows={rows} at={at} />
                     <input
@@ -140,7 +174,7 @@ export function Chapters({
                 </div>
             )}
             <ul className="chapterDays" ref={list}>
-                {rows.map(({ topic: t, grip }) => {
+                {(found ? rows.filter((h) => found.has(h.topic.id)) : rows).map(({ topic: t, grip }) => {
                     const now = t.id === current?.id;
                     const page = position(s, t);
                     const reading = !revising && !t.starter && page > t.start && page <= t.end;
@@ -185,7 +219,25 @@ export function Chapters({
                     );
                 })}
             </ul>
-            {action && (
+            {inNotes.length > 0 && (
+                <>
+                    <h2 className="sectionTitle">In your notes</h2>
+                    <ul className="chapterDays">
+                        {inNotes.map((n, i) => (
+                            <li key={i}>
+                                <button className="noteFound" onClick={() => pick(n.topic)}>
+                                    <span>{n.text}</span>
+                                    <small>{brief(n.topic)}</small>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+            {found && !found.size && !inNotes.length && (
+                <p className="none">Nothing found in this book. Try another word.</p>
+            )}
+            {action && !searching && (
                 <div className="chapterDock">
                     <button
                         className="primary"

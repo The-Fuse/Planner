@@ -666,19 +666,24 @@ export function resumePoint(d: Draft, minutes: number) {
     return { step, left: Math.max(0, halves(minutes)[writing ? 1 : 0] - Math.floor(d.seconds[step] / 60)) };
 }
 
-export function findChapters(s: State, search: string, filter?: Subject) {
+// True when a text has every word searched for, whatever its accents or capitals.
+export function finder(search: string) {
     const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     const words = normalize(search).trim().split(/\s+/);
+    return (text: string) => words.every((word) => normalize(text).includes(word));
+}
+// Inside one book its own name matches nothing, or it would match every chapter.
+export function findChapters(s: State, search: string, filter?: Subject) {
+    const has = finder(search);
     return (filter ? [filter] : subjects)
         .flatMap((sub) => book(s, sub))
-        .filter((t) => {
-            const text = normalize(
-                [names[t.subject], t.subject, t.chapter, t.subject === 'Geography' ? s.geoTitle : ''].join(
-                    ' ',
-                ),
-            );
-            return words.every((word) => text.includes(word));
-        });
+        .filter((t) =>
+            has(
+                filter
+                    ? t.chapter
+                    : [names[t.subject], t.subject, t.chapter, t.subject === 'Geography' ? s.geoTitle : ''].join(' '),
+            ),
+        );
 }
 
 // Earlier days with saved work, oldest first, and the finished book revised on each.
