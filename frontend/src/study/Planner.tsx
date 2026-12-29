@@ -8,9 +8,9 @@ import { exercise, started } from './exam';
 import { PlayCard } from './Lab';
 import { McqPage } from './McqPage';
 import { Week } from './Week';
-import { DayTime } from './DayTime';
+import { DayRow, DayTime } from './DayTime';
 import { Change, keepPlanned } from './replan';
-import { useEffect, useState } from 'react';
+import { CSSProperties, useEffect, useState } from 'react';
 import { addDays, format, parseISO, startOfWeek } from 'date-fns';
 import { localToday } from '../day';
 import {
@@ -33,15 +33,17 @@ import {
     hours,
     clock,
     shortTime,
-    planDay,
+    Agenda,
+    agenda,
+    begunToday,
     askedToday,
     refit,
     span as spanOf,
     projectWeek,
+    pageCount,
     label,
     ordinal,
     pages,
-    revision,
     streak,
     stamp,
 } from './model';
@@ -49,7 +51,7 @@ import { guide } from './questions';
 import { Settings, IndexEditor } from './Library';
 import { Subjects } from './Subjects';
 import { Session, Modal } from './Session';
-import { Review, McqRound } from './Revise';
+import { Review, Reread, McqRound } from './Revise';
 import { Glyph } from './Glyph';
 import { NavIcon } from './NavIcon';
 import { Cover, rememberPlace } from './Cover';
@@ -60,6 +62,17 @@ import './desktop.css';
 const nav = ['Today', 'Plan', 'Subjects'] as const;
 type Page = (typeof nav)[number];
 const coords = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' · ');
+const pagesOf = (d: Draft) =>
+    d.from === d.through ? 'page\u00a0' + d.from : 'pages\u00a0' + d.from + '\u2060–\u2060' + d.through;
+// The day's reading and revision as it was laid out, then anything done on top of it.
+type Turn = { read?: Agenda['reads'][number]; rev?: Agenda['revs'][number] };
+function inOrder({ plan, reads, revs }: Pick<Agenda, 'plan' | 'reads' | 'revs'>): Turn[] {
+    const read = [...reads];
+    const rev = [...revs];
+    const rows = plan.slots.map((x): Turn => (x.kind === 'study' ? { read: read.shift() } : { rev: rev.shift() }));
+    const extra: Turn[] = [...read.map((r) => ({ read: r })), ...rev.map((r) => ({ rev: r }))];
+    return [...rows, ...extra].filter((x) => x.read || x.rev);
+}
 export default function Planner() {
     return (
         <Connection>
@@ -93,7 +106,7 @@ function Dashboard() {
     const [slot, setSlot] = useState<Topic | null>(null);
     const [whole, setWhole] = useState(false); // recall the chapter, not one question from it
     const [fixing, setFixing] = useState<{ cards: PracticeCard[]; title: string }>();
-    const [prefer, setPrefer] = useState<Subject>();
+    const [rereading, reread] = useState(false); // the first revision step: the pages again, book open
     // After a save, a sheet offers the next task so the day runs without going back to Today.
     const [handoff, setHandoff] = useState('');
     useEffect(() => {
@@ -112,6 +125,7 @@ function Dashboard() {
         setCard('');
         setSlot(null);
         setWhole(false);
+        reread(false);
         setFixing(undefined);
     };
     useEffect(() => {
@@ -167,25 +181,16 @@ function Dashboard() {
     const testOpen = unfinished(s.assessments[0]);
     const testCount = testOpen ? 0 : weeklyItems(s, day).length;
     const dueCount = queue.length + due.length;
-    const rev = revision(s, day, prefer);
-    const asked = askedToday(s, day, rev?.topic.id);
-    const fit = (n: number) =>
-        planDay(n, {
-            due: dueCount + asked,
-            revise: !!rev,
-            begun: rev?.done.some(Boolean),
-            test: testOpen || (date.getDay() === 0 && testCount > 0),
-        });
-    const plan = fit(minutes);
+    const asked = askedToday(s, day, ...begunToday(s, day));
+    const load = { due: dueCount + asked, test: !!testOpen || (date.getDay() === 0 && testCount > 0) };
+    const { plan, reads, revs } = agenda(s, day, minutes, load);
     // Beyond what fits today, questions wait in their subject.
     const asks = Math.min(dueCount, Math.max(0, plan.questions - asked));
-    const [sessionMinutes, setSessionMinutes] = useState(plan.study);
-    const done = s.journal.filter((e) => e.date === day && !e.quick).at(-1);
-    const finished = !!done && !s.selected;
-    const topic = s.selected ?? done?.topic ?? suggest(s);
-    const draft = s.drafts.find((d) => d.topic.id === topic.id);
-    const current = draft ?? createDraft(s, topic, plan.study);
-    const resume = resumePoint(current, plan.study);
+    const reading = reads.find((r) => !r.entry); // the next one to read today
+    const topic = reading?.draft.topic ?? reads[reads.length - 1]?.draft.topic ?? s.selected ?? suggest(s, s.turn, day);
+    const current = reading?.draft ?? createDraft(s, topic, 60);
+    const length = reading?.minutes ?? 60;
+    const [sessionMinutes, setSessionMinutes] = useState(length);
     const session = pending ?? current;
     const chosenReview = reviewList.find((x) =>
         question
@@ -197,6 +202,23 @@ function Dashboard() {
     const reviewFrom = chosenReview?.entry.from ?? question?.start ?? 0;
     const draftKey = (practice ? 'practice/' : 'recall/') + question?.id + '#' + reviewFrom;
     const scratch = s.reviewDrafts.find((item) => item.key === draftKey);
+    const recallDraft = (t: Topic) =>
+        scratch ?? {
+            topic: t,
+            from: reviewFrom,
+            key: draftKey,
+            practice,
+            question: practice
+                ? exercise(t, reviewFrom, chosenReview?.entry.question).apply
+                : whole
+                  ? chapterAsk
+                  : (chosenReview?.entry.question ?? guide(t)[0]),
+            custom: '',
+            recall: '',
+            correction: '',
+            reveal: false,
+            started: 0,
+        };
     function revisit(t: Topic, id?: string, timed = false) {
         setPractice(timed);
         setQuestion(t);
@@ -205,9 +227,12 @@ function Dashboard() {
 
     // A General Studies chapter gets all three steps; the optional is recalled only.
     function reviseChapter(t: Topic, id?: string, mains = false) {
+        const all = (revisable as readonly Subject[]).includes(t.subject);
+        const started = !!id || s.reread[t.id] === day;
         revisit(t, id, mains);
         setWhole(!mains);
-        if ((revisable as readonly Subject[]).includes(t.subject)) setSlot(t);
+        reread(all && !mains && !started);
+        if (all) setSlot(t);
     }
 
     const [playing, play] = useState('');
@@ -228,20 +253,23 @@ function Dashboard() {
     }
     function change(d: Draft) {
         setPending(undefined);
-        update({ selected: d.topic, drafts: [...s.drafts.filter((x) => x.topic.id !== d.topic.id), d] });
+        // In a set week, the day's own chapter is not held over: Friday's unfinished reading waits for Sunday, not Saturday.
+        const room = plan.slots.filter((x) => x.kind === 'study').length > reads.filter((r) => r.entry).length;
+        const own = room && Object.keys(s.week).length > 0 && suggest(s, s.turn, day).id === d.topic.id;
+        update({ selected: own ? null : d.topic, drafts: [...s.drafts.filter((x) => x.topic.id !== d.topic.id), d] });
     }
     function start(t: Topic = topic) {
         if (!minutes) {
             open('budget');
             return;
         }
-        const reading = s.drafts.find((d) => d.topic.id === t.id) ?? createDraft(s, t, plan.study);
+        const next = s.drafts.find((d) => d.topic.id === t.id) ?? createDraft(s, t, length);
         setPending({
-            ...reading,
-            step: resumePoint(reading, plan.study).step,
-            answer: reading.answer || reading.recall, // text from the old recall page
+            ...next,
+            step: resumePoint(next, length).step,
+            answer: next.answer || next.recall, // text from the old recall page
         });
-        setSessionMinutes(plan.study);
+        setSessionMinutes(length);
         setPage('Today');
         window.scrollTo(0, 0);
         open('study');
@@ -254,54 +282,81 @@ function Dashboard() {
     function adjusted(c: Change): Partial<State> {
         const patch: Partial<State> = { ...c, days: { ...s.days, ...c.days } };
         if (Object.keys(s.planned).length) patch.planned = keepPlanned({ ...s, ...patch }, day);
-        const n = budget({ ...s, ...patch }, date);
-        const reading = s.drafts.find((x) => x.topic.id === topic.id);
-        return n && n !== minutes && reading && !finished
-            ? { ...patch, drafts: s.drafts.map((x) => (x === reading ? refit(x, fit(n).study) : x)) }
+        const next = { ...s, ...patch };
+        const n = budget(next, date);
+        const open = agenda(next, day, n, load).reads.find((r) => !r.entry);
+        const begun = open && s.drafts.find((x) => x.topic.id === open.draft.topic.id);
+        return n && n !== minutes && begun
+            ? { ...patch, drafts: s.drafts.map((x) => (x === begun ? refit(x, open.minutes) : x)) }
             : patch;
+    }
+    // What a day of another length would hold, in order.
+    function fill(n: number): DayRow[] {
+        const a = agenda({ ...s, ...adjusted({ days: { [day]: n } }) }, day, n, load);
+        const left = a.plan.questions - asked;
+        const rows: DayRow[] =
+            left > 0
+                ? [{ kind: 'Revise first', title: left + (left === 1 ? ' question' : ' questions'), length: clock(left * 3) }]
+                : [];
+        for (const { read, rev } of inOrder(a)) {
+            if (read && !read.entry) {
+                const { topic: t } = read.draft;
+                const about = pageCount(read.draft) && pagesOf(read.draft);
+                rows.push({ kind: 'Study', title: label(t), about: about || '', length: clock(read.minutes), subject: t.subject });
+            } else if (rev && rev.next >= 0) {
+                const { topic: t } = rev;
+                rows.push({ kind: 'Revise', title: label(t), about: pages(t), length: clock(rev.minutes), subject: t.subject });
+            }
+        }
+        if (a.plan.test) rows.push({ kind: 'Practice', title: 'Weekly test', length: clock(a.plan.test) });
+        if (a.plan.later) rows.push({ kind: 'Revise', title: 'Revision', about: 'needs a longer day', length: 'Later' });
+        return rows;
     }
     function setTime(n: number) {
         update(adjusted({ days: { [day]: n } }));
         close();
     }
-    function revise(step: number) {
+    function revise(step: number, chapter = slot) {
         // Inside the slot its chapter stays, even once the plan has moved on.
-        const chapter = slot ?? rev?.topic;
         if (!chapter) return;
         setSlot(chapter);
         setCard('');
-        if (step === 1) {
+        // Moving past the first step means the pages were read. It also keeps this chapter in today's plan.
+        if (step > 0 && s.reread[chapter.id] !== day) update({ reread: { ...s.reread, [chapter.id]: day } });
+        reread(step === 0);
+        if (step === 2) {
             setQuestion(null);
             open('mcq');
             return;
         }
         open(null);
-        setPractice(step === 2);
-        setWhole(step === 0);
+        setPractice(step === 3);
+        setWhole(step < 2);
         setQuestion(chapter);
     }
-    const studyDone = finished || !minutes;
-    const reviseDone = !rev || rev.next < 0 || !plan.revise;
-    // Exactly one filled button on Today: the first thing still to do.
-    // What is coming back goes first, then new study, then the finished books.
     const testDay = plan.test > 0;
-    const lead = asks ? 'due' : !studyDone ? 'study' : !reviseDone ? 'revise' : testDay ? 'test' : '';
-    const stepNames = ['Recall', 'Prelims MCQs', 'Mains answer'];
+    const stepNames = ['Read again', 'Recall', 'Prelims MCQs', 'Mains answer'];
     const run = streak(s, day);
     const worked = new Set(s.journal.map((e) => e.date));
     const monday = startOfWeek(date, { weekStartsOn: 1 });
     const firstDue = queue[0]?.topic ?? due[0]?.entry.topic;
     const reviewNow = () =>
         queue[0] ? practise(queue[0].id) : due[0] && revisit(due[0].entry.topic, cardId(due[0].entry));
-    const stepsDone = rev ? rev.done.filter(Boolean).length : 0;
-    const resuming = !!draft && started(draft);
-    const chapter = ordinal(topic);
-    const span = finished ? [done!.from, done!.through] : validRange(current) ? [current.from, current.through] : null;
-    const pagesToday = spanOf(current);
-    const reading = coords(
-        !topic.starter && chapter && 'Chapter ' + chapter,
-        !topic.starter && span && (span[0] === span[1] ? 'page\u00a0' + span[0] : 'pages\u00a0' + span[0] + '\u2060–\u2060' + span[1]),
-    );
+    const span = (d: Draft) => {
+        const chapter = !d.topic.starter && ordinal(d.topic);
+        return coords(chapter && 'Chapter ' + chapter, !d.topic.starter && validRange(d) && pagesOf(d));
+    };
+    // The other finished book can come first instead. It then stays until that book is through.
+    const waiting = revs.find((r) => r.next >= 0);
+    const book = waiting ? s.revise.indexOf(waiting.topic.subject) : -1;
+    const other =
+        waiting && !waiting.done.some(Boolean) && book >= 0 && s.revise.length > 1
+            ? s.revise[(book + 1) % s.revise.length]
+            : undefined;
+    const switchBook = () => {
+        const at = s.revise.indexOf(other!);
+        update({ revise: [...s.revise.slice(at), ...s.revise.slice(0, at)] });
+    };
     // The day in order. The first one still open is shown in full; any of them can be started here.
     const tasks = [
         ...(asks && firstDue
@@ -320,34 +375,47 @@ function Dashboard() {
                   },
               ]
             : []),
-        {
-            key: 'study',
-            subject: topic.subject,
-            done: finished,
-            open: !studyDone,
-            kind: 'Study',
-            title: label(topic),
-            about: coords(names[topic.subject], reading),
-            length: coords(clock(plan.study), lead !== 'study' && pagesToday && 'Pages\u00a0' + pagesToday.text.replace('–', '\u2060–\u2060')),
-            action: resuming ? (resume.step ? 'Continue writing' : 'Continue reading') : 'Start reading',
-            run: () => start(),
-        },
-        ...(rev
-            ? [
-                  {
-                      key: 'revise',
-                      subject: rev.topic.subject,
-                      done: rev.next < 0, // one moved to another day is neither done nor open
-                      open: !reviseDone,
-                      kind: 'Revise',
-                      title: label(rev.topic),
-                      about: coords(names[rev.topic.subject], pages(rev.topic)),
-                      length: stepsDone && !reviseDone ? stepsDone + ' of 3 done' : '30 min',
-                      action: stepsDone ? 'Continue: ' + stepNames[rev.next] : 'Start revision',
-                      run: () => revise(Math.max(0, rev.next)),
-                  },
-              ]
-            : []),
+        ...inOrder({ plan, reads, revs }).map(({ read, rev }, i) => {
+            if (read) {
+                const { draft: d, entry, minutes } = read;
+                const begun = !entry && s.drafts.find((x) => x.topic.id === d.topic.id);
+                const pagesToday = spanOf(d);
+                return {
+                    key: 'study' + i,
+                    subject: d.topic.subject,
+                    done: !!entry,
+                    open: !entry,
+                    kind: 'Study',
+                    title: label(d.topic),
+                    about: coords(names[d.topic.subject], span(d)),
+                    length: clock(minutes),
+                    pages: pagesToday && 'Pages\u00a0' + pagesToday.text.replace('–', '\u2060–\u2060'),
+                    action:
+                        begun && started(begun)
+                            ? resumePoint(begun, minutes).step
+                                ? 'Continue writing'
+                                : 'Continue reading'
+                            : 'Start reading',
+                    run: () => start(d.topic),
+                };
+            }
+            const { topic: t, done, next, minutes } = rev!;
+            const steps = done.filter(Boolean).length;
+            return {
+                key: 'revise' + i,
+                subject: t.subject,
+                done: next < 0,
+                open: next >= 0,
+                kind: 'Revise',
+                title: label(t),
+                about: coords(names[t.subject], pages(t)),
+                length: steps && next >= 0 ? steps + ' of 4 done' : clock(minutes),
+                pages: !t.starter && (t.start === t.end ? 'Page\u00a0' + t.start : 'Pages\u00a0' + t.start + '\u2060–\u2060' + t.end),
+                action: steps ? 'Continue: ' + stepNames[next] : 'Start revision',
+                run: () => revise(Math.max(0, next), t),
+                rev,
+            };
+        }),
         ...(testDay
             ? [
                   {
@@ -365,16 +433,18 @@ function Dashboard() {
               ]
             : []),
     ].filter((t) => t.open || t.done);
-    const tomorrow = lead ? undefined : projectWeek(s, day, 0, { plan })[1]?.reading?.topic;
-    // Before it starts, today's revision can be the other finished book instead.
-    const other = rev && rev.subjects[(rev.subjects.indexOf(rev.topic.subject) + 1) % rev.subjects.length];
-    const swap = rev && other && other !== rev.topic.subject && !rev.done.some(Boolean) && (
-        <button className="link swap" onClick={() => setPrefer(other)}>
-            Switch to {names[other]}
+    // Exactly one filled button on Today: the first thing still to do.
+    const lead = tasks.find((t) => t.open)?.key ?? '';
+    const tomorrow = lead ? undefined : projectWeek(s, day, 0, load)[1]?.reading?.topic;
+    const swapKey = other && tasks.find((t) => t.open && t.kind === 'Revise')?.key;
+    const swap = other && (
+        <button className="link swap" onClick={switchBook}>
+            Revise {names[other]} first
         </button>
     );
     const now = tasks.find((t) => t.key === lead);
-    const upNext = tasks.find((t) => t.open);
+    const upNext = now;
+    const nowRev = now && 'rev' in now ? now.rev : undefined;
     const place = (now ?? tomorrow ?? topic).subject; // the painting Today shows
     useEffect(() => rememberPlace(place), [place]);
     return (
@@ -449,16 +519,16 @@ function Dashboard() {
                                         </span>
                                         <h2>{now.title}</h2>
                                         <p>{now.about}</p>
-                                        {lead === 'revise' && rev && (
+                                        {now.kind === 'Revise' && nowRev && (
                                             <ol className="three">
                                                 {stepNames.map((name, i) => (
                                                     <li key={name}>
                                                         <button
-                                                            className={rev.done[i] ? 'done' : undefined}
-                                                            aria-current={i === rev.next ? 'step' : undefined}
-                                                            onClick={() => revise(i)}
+                                                            className={nowRev.done[i] ? 'done' : undefined}
+                                                            aria-current={i === nowRev.next ? 'step' : undefined}
+                                                            onClick={() => revise(i, nowRev.topic)}
                                                         >
-                                                            <b>{rev.done[i] ? <Glyph name="done" label="Done" /> : i + 1}</b>
+                                                            <b>{nowRev.done[i] ? <Glyph name="done" label="Done" /> : i + 1}</b>
                                                             {name}
                                                         </button>
                                                     </li>
@@ -469,8 +539,8 @@ function Dashboard() {
                                             <button className="primary" onClick={now.run}>
                                                 {now.action} <Glyph name="next" />
                                             </button>
-                                            {lead === 'revise' && swap}
-                                            {lead === 'study' && (
+                                            {lead === swapKey && swap}
+                                            {now.kind === 'Study' && (
                                                 <button className="link change" onClick={() => go('Subjects')}>
                                                     Change chapter
                                                 </button>
@@ -480,7 +550,7 @@ function Dashboard() {
                                 ) : (
                                     <>
                                         {run > 0 && <span className="kind">{run}-day streak</span>}
-                                        <h2>{minutes || finished ? 'You’re done for today' : 'Day off'}</h2>
+                                        <h2>{minutes || reads.length ? 'You’re done for today' : 'Day off'}</h2>
                                         <p>{tomorrow ? 'Tomorrow: ' + label(tomorrow) : 'Your place is saved.'}</p>
                                         <div className="nowActions">
                                             <button className="primary" onClick={() => go('Subjects')}>
@@ -492,7 +562,11 @@ function Dashboard() {
                             </div>
                         </section>
                         {/* On a wide screen the whole day stands in a row; on a phone the rest of it is a list. */}
-                        <ol className="dayRow wide" aria-label="The whole day">
+                        <ol
+                            className="dayRow wide"
+                            aria-label="The whole day"
+                            style={{ '--n': tasks.length } as CSSProperties}
+                        >
                             {tasks.map((t) => (
                                 <li key={t.key} aria-current={t.key === lead ? 'step' : undefined}>
                                     <button className="poster" disabled={t.done} onClick={t.run}>
@@ -505,16 +579,16 @@ function Dashboard() {
                                         <span className="posterText">
                                             <strong>{t.title}</strong>
                                             <small>
-                                                {t.done ? t.kind : t.key === lead ? 'Now · ' + t.length : t.length}
+                                                {t.done ? t.kind : coords(t.key === lead && 'Now', t.length, t.key !== lead && 'pages' in t && t.pages)}
                                             </small>
                                         </span>
                                     </button>
-                                    {t.key === 'revise' && t.key !== lead && swap && (
+                                    {t.key === swapKey && t.key !== lead && (
                                         <button
                                             className="icon daySwap"
-                                            aria-label={'Switch to ' + names[other!]}
-                                            title={'Switch to ' + names[other!]}
-                                            onClick={() => setPrefer(other)}
+                                            aria-label={'Revise ' + names[other!] + ' first'}
+                                            title={'Revise ' + names[other!] + ' first'}
+                                            onClick={switchBook}
                                         >
                                             <Glyph name="refresh" />
                                         </button>
@@ -543,8 +617,8 @@ function Dashboard() {
                                                             </button>
                                                         )}
                                                     </h3>
-                                                    <small>{t.done ? t.kind : t.kind + ' · ' + t.length}</small>
-                                                    {t.key === 'revise' && swap}
+                                                    <small>{t.done ? t.kind : coords(t.kind, t.length, 'pages' in t && t.pages)}</small>
+                                                    {t.key === swapKey && swap}
                                                 </span>
                                                 {t.done ? (
                                                     <span className="tick">
@@ -566,10 +640,9 @@ function Dashboard() {
                     <Week
                         s={s}
                         day={day}
-                        today={{ plan, revising: rev?.topic.subject, revised: !!rev && rev.next < 0 }}
+                        today={load}
                         openToday={() => go('Today')}
                         settings={() => open('settings')}
-                        fit={fit}
                         adjusted={adjusted}
                         update={update}
                         say={say}
@@ -648,16 +721,7 @@ function Dashboard() {
                     <DayTime
                         title="Time for today"
                         minutes={minutes}
-                        plan={fit}
-                        reading={(n) =>
-                            finished
-                                ? undefined
-                                : draft
-                                  ? refit(draft, fit(n).study)
-                                  : createDraft(s, topic, fit(n).study)
-                        }
-                        revises={rev?.topic.subject}
-                        asked={asked}
+                        fill={fill}
                         save={setTime}
                         close={close}
                     />
@@ -683,27 +747,26 @@ function Dashboard() {
                 {(question || (modal === 'mcq' && slot)) && (
                     <Modal full bare title={label((question ?? slot)!)} close={close}>
                         {modal === 'mcq' && slot && <McqRound topic={slot} close={close} jump={revise} />}
-                        {question && (
+                        {question && rereading && (
+                            <Reread
+                                draft={recallDraft(question)}
+                                change={(item) =>
+                                    update({
+                                        reviewDrafts: [item, ...s.reviewDrafts.filter((d) => d.key !== draftKey)],
+                                    })
+                                }
+                                previous={chosenReview?.entry.correction}
+                                missed={s.cards.filter(
+                                    (c) => c.kind === 'mcq' && c.topic.id === question.id && c.chosen >= 0 && c.chosen !== c.correct,
+                                )}
+                                close={close}
+                                jump={revise}
+                            />
+                        )}
+                        {question && !rereading && (
                             <Review
                                 key={draftKey}
-                                draft={
-                                    scratch ?? {
-                                        topic: question,
-                                        from: reviewFrom,
-                                        key: draftKey,
-                                        practice,
-                                        question: practice
-                                            ? exercise(question, reviewFrom, chosenReview?.entry.question).apply
-                                            : whole
-                                              ? chapterAsk
-                                              : (chosenReview?.entry.question ?? guide(question)[0]),
-                                        custom: '',
-                                        recall: '',
-                                        correction: '',
-                                        reveal: false,
-                                        started: 0,
-                                    }
-                                }
+                                draft={recallDraft(question)}
                                 change={(item) =>
                                     update({
                                         reviewDrafts: [item, ...s.reviewDrafts.filter((d) => d.key !== draftKey)],

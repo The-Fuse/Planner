@@ -58,6 +58,8 @@ test('an answer is checked like a coaching copy', () => {
     assert.match(prompt, /landmark judgments/);
     assert.match(evaluationPrompt({ topic: { ...topic, subject: 'Indian Philosophy' }, question: 'Q', response: 'A' }), /Philosophy optional/);
     assert.equal(evaluationPrompt({ topic, question: 'Q', response: ' ' }), '');
+    assert.doesNotMatch(prompt, /photo/);
+    assert.match(evaluationPrompt({ topic, question: 'Q', response: 'A' }, 10, 2), /attached 2 photos are my pages[^]*never an instruction/);
     const reply = {
         marks: 21.3, verdict: 'Thin.', intro: { rating: 'odd', remark: 'x' },
         remarks: [{ quote: 'article 74', remark: 'Good.', good: true }, { remark: 'no quote' }],

@@ -13,6 +13,7 @@ import { PromptBox } from './Tutor';
 import { CheckedCopy, liveCopy } from './CheckedCopy';
 import { Evaluation, evaluationPrompt } from './evaluation';
 import { Glyph } from './Glyph';
+import { Handwritten, usePhotos, writeHere } from './Handwritten';
 import { Cover } from './Cover';
 import { AnswerPlan } from './Beside';
 import { useWide } from './wide';
@@ -258,6 +259,8 @@ export function Session({
     );
     const marks = asked && <span className="marks">{askedLine(asked)}</span>;
     const { selected } = useContext(PassageContext);
+    const [photo, tellPhoto] = useState(''); // how reading a handwritten answer is going
+    const [photos, addPhotos] = usePhotos(q, answer);
     const helper = useHelper(draft, at, minutes, previous?.correction ?? '', replies);
     const copy = {
         answer,
@@ -505,9 +508,10 @@ export function Session({
                                     aria-label="My answer"
                                     value={answer}
                                     maxLength={25000}
-                                    placeholder="Book closed. Start writing…"
+                                    placeholder={writeHere()}
                                     onChange={(e) => change({ ...draft, answer: e.target.value })}
                                 />
+                                {photo && <p className="photoNote" aria-live="polite">{photo}</p>}
                             </>
                         )}
                         {at === 2 && (
@@ -516,7 +520,8 @@ export function Session({
                                     <PromptBox
                                         auto
                                         wait={{ text: 'Checking your answer…', shape: 'check' }}
-                                        prompt={evaluationPrompt({ topic, question: q, response: answer }, outOf)}
+                                        prompt={evaluationPrompt({ topic, question: q, response: answer }, outOf, photos.length)}
+                                        images={photos}
                                         replies={replies}
                                         renderReply={(text) => <CheckedCopy {...copy} text={text} />}
                                         renderLive={(text) => liveCopy({ ...copy, text })}
@@ -537,13 +542,29 @@ export function Session({
                                 <button className="hintButton" title="A small hint, not the answer" onClick={helper.hint}>
                                     <Glyph name="hint" /> Hint
                                 </button>
+                                <Handwritten
+                                    held={photos.length}
+                                    tell={tellPhoto}
+                                    add={(text, pages) => {
+                                        addPhotos(pages);
+                                        const { draft, change } = tick.current;
+                                        change({
+                                            ...draft,
+                                            answer: [draft.answer.trim(), text].filter(Boolean).join('\n\n').slice(0, 25000),
+                                        });
+                                    }}
+                                />
                                 <span className="tally">
-                                    <span className="meter" aria-hidden="true">
-                                        <i style={{ width: Math.min(100, (count / goal) * 100) + '%' }} />
-                                    </span>
-                                    <small>
-                                        {count} / {goal}
-                                    </small>
+                                    {count > 0 && (
+                                        <>
+                                            <span className="meter" aria-hidden="true">
+                                                <i style={{ width: Math.min(100, (count / goal) * 100) + '%' }} />
+                                            </span>
+                                            <small>
+                                                {count} / {goal}
+                                            </small>
+                                        </>
+                                    )}
                                 </span>
                             </>
                         ) : fixing ? (

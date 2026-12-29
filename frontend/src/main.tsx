@@ -31,5 +31,12 @@ async function boot() {
             <App />
         </React.StrictMode>,
     );
+    // The paintings and code stay on the device between visits. See public/sw.js.
+    if (import.meta.env.PROD && !classic && 'serviceWorker' in navigator) {
+        const { paintings } = await import('./study/Cover');
+        const { active } = await navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready);
+        const used = performance.getEntriesByType('resource').map((x) => x.name);
+        active?.postMessage({ keep: [...paintings, ...used].map((x) => new URL(x, location.href).pathname) });
+    }
 }
-void boot();
+void boot().catch((e) => console.error(e));

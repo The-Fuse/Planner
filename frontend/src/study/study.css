@@ -731,6 +731,17 @@ dialog.workspace {
 }
 /* On a phone the top bar holds only the sync state, so it takes no room until there is one. */
 @media (max-width: 899px) {
+    /* Today's week and the Subjects title stay while the page moves under them, like the calendar's month.
+       Edge to edge, so a card's shadow cannot show beside them. */
+    .planner main.daily .heading,
+    .subjects .subjectsTop {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        margin: calc(-8px - var(--bar-top)) -20px 0;
+        padding: calc(8px + var(--bar-top)) 20px 14px;
+        background: var(--bg);
+    }
     .wide {
         display: none !important;
     }

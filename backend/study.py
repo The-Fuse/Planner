@@ -169,6 +169,10 @@ class Workspace(BaseModel):
     revise: conlist(Subject, max_items=8) = Field(default_factory=lambda: ["Polity", "Economy"])
     # A chapter kept for revision on one day. Older plans omit it.
     planned: Dict[constr(regex=r"^\d{4}-\d\d-\d\d$"), Topic] = Field(default_factory=dict)
+    # Weekdays that belong to one subject, Sunday being 0. Older plans omit it.
+    week: Dict[constr(regex=r"^[0-6]$"), Subject] = Field(default_factory=dict)
+    # When each finished chapter was last read again. Older plans omit it.
+    reread: Dict[constr(max_length=400), date] = Field(default_factory=dict)
 
 
 class Save(BaseModel):

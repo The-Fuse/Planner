@@ -17,7 +17,7 @@ import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, StrictBool, constr
-from replies import INSTRUCTIONS, deltas
+from replies import INSTRUCTIONS, Photos, deltas, message
 from study import authorize
 
 ISSUER = "https://auth.openai.com"
@@ -228,6 +228,7 @@ class Review(BaseModel):
     creditsDisabled: StrictBool
     remember: StrictBool = False
     useSaved: StrictBool = False
+    images: Photos = []
     live: StrictBool = False  # send the reply as it is written, one JSON object a line
 
     class Config:
@@ -247,7 +248,7 @@ def pick_model(client, account):
     return models[0]
 
 
-def stream_with_plan(prompt):
+def stream_with_plan(prompt, images=()):
     """The model's name first, once ChatGPT has accepted the request, then the reply in pieces."""
     account = read()
     if not enabled(account):
@@ -263,7 +264,7 @@ def stream_with_plan(prompt):
         model = pick_model(client, account)
         body = {"model": model["slug"], "stream": True, "store": False,
                 "instructions": INSTRUCTIONS,
-                "input": [{"role": "user", "content": prompt}]}
+                "input": [message(prompt, images)]}
         with client.stream("POST", RESOURCE + "/responses", json=body) as result:
             if not result.is_success:
                 MODEL.clear()  # it may have been withdrawn
@@ -272,19 +273,19 @@ def stream_with_plan(prompt):
             yield from deltas(result.iter_lines(), lambda code: plan_error(503, code))
 
 
-def review_with_plan(prompt):
-    model, *parts = stream_with_plan(prompt)
+def review_with_plan(prompt, images=()):
+    model, *parts = stream_with_plan(prompt, images)
     return {"feedback": "".join(parts).strip(), "model": model}
 
 
 BROKEN = (ValueError, KeyError, TypeError, OSError, jwt.PyJWTError, httpx.HTTPError)
 
 
-def live_lines(prompt):
+def live_lines(prompt, images=()):
     """Holds GUARD until the reply ends or the reader leaves. An error after the start is the last line."""
     begun = False
     try:
-        for part in stream_with_plan(prompt):
+        for part in stream_with_plan(prompt, images):
             yield json.dumps({"text": part} if begun else {"model": part}) + "\n"
             begun = True
         yield json.dumps({"done": True}) + "\n"
@@ -314,12 +315,12 @@ def review(data: Review):
         if enabled(account) and data.remember and not data.useSaved:
             save(dict(account, creditsConfirmed=True))
         if data.live:
-            lines = live_lines(data.prompt)
+            lines = live_lines(data.prompt, data.images)
             held = False  # once started, the generator lets go of GUARD, even if the page is closed
             first = next(lines)  # a refusal here is still a plain HTTP error
             return StreamingResponse(chain([first], lines), media_type="application/x-ndjson",
                                      headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
-        return review_with_plan(data.prompt)
+        return review_with_plan(data.prompt, data.images)
     except BROKEN:
         plan_error(503)
     finally:

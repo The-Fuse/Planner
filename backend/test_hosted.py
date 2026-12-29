@@ -55,6 +55,16 @@ class HostedTests(unittest.TestCase):
         with patch.dict(os.environ, OPENAI_MODEL="gpt-6.2-sol"):
             self.assertEqual("GPT-6.2 Sol", self.ask().json()["model"])
 
+    def test_photos_go_with_the_question(self):
+        photo = "data:image/jpeg;base64,QUJD"
+        self.assertEqual(200, self.ask(images=[photo] * 2).status_code)
+        text, *photos = json.loads(self.sent[0].content)["input"][0]["content"]
+        self.assertEqual({"type": "input_text", "text": "Test"}, text)
+        self.assertEqual([{"type": "input_image", "image_url": photo, "detail": "high"}] * 2, photos)
+        for bad in (["https://example.com/a.jpg"], ["data:text/html;base64,QUJD"], [photo] * 5):
+            self.assertEqual(422, self.ask(images=bad).status_code)
+        self.assertEqual(1, len(self.sent))
+
     def test_live_reply(self):
         lines = [json.loads(x) for x in self.ask(live=True).text.splitlines()]
         self.assertEqual([{"model": "GPT-6.3 Astra"}, {"text": "Why"}, {"text": " so?"}, {"done": True}], lines)

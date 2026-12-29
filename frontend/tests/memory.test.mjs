@@ -50,7 +50,7 @@ test('recalling notes is saved but never moves the day’s own revision', () => 
     assert.equal(next.journal[0].question, chapterAsk);
     assert.equal(next.journal[0].fromNotes, true);
     assert.equal(m.revision(next, day).topic.id, m.revision(s, day).topic.id);
-    assert.deepEqual(m.revision(next, day).done, [false, false, false]);
+    assert.deepEqual(m.revision(next, day).done, [false, false, false, false]);
     assert.equal(m.askedToday(next, day), 0);
     assert.equal(m.weeklyItems(next, day).length, 0);
 });

@@ -122,7 +122,8 @@ class SyncTests(unittest.TestCase):
         assessment=dict(started="2026-12-25",items=[item])
         state["state"].update(selected=topic, drafts=[draft], journal=[session, recalled], reviewDrafts=[exercise],
                               passages=[passage], assessments=[assessment],
-                              cards=[card], notes=[note], planned={"2026-12-31": topic})
+                              cards=[card], notes=[note], planned={"2026-12-31": topic},
+                              week={"6": "Geography"}, reread={topic["id"]: "2026-12-29"})
         with patch.dict(os.environ, {"PLANNER_ACCESS_KEY":"private-test"}):
             self.assertEqual(asyncio.run(call("GET", token="wrong"))[0], 401)
             self.assertEqual(asyncio.run(call("PUT", state)), (200, {"revision":1}))

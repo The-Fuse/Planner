@@ -78,6 +78,7 @@ export function PromptBox({
     ...options
 }: {
     prompt: string;
+    images?: string[]; // photos that go with it
     auto?: boolean; // send at once: the tap that opened it was the request
     wait?: Wait; // what to show while it works
     failed?: () => void;

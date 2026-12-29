@@ -1271,3 +1271,61 @@ dialog .playCard .go {
         display: none;
     }
 }
+
+/* A handwritten answer: the button, and how reading it is going. */
+dialog .handwritten {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex: none;
+    margin: 0;
+    color: var(--ink);
+    font-size: 1rem;
+    cursor: pointer;
+}
+@media (max-width: 860px) {
+    dialog .handwritten {
+        width: 52px;
+        padding: 0;
+    }
+    dialog .handwritten span {
+        display: none;
+    }
+    dialog .dock:has(.handwritten) {
+        gap: 8px;
+    }
+    dialog .dock:has(.handwritten) .hintButton:not(.handwritten) {
+        padding: 0 16px;
+    }
+    dialog .dock:has(.handwritten) .tally {
+        margin-right: 4px;
+        white-space: nowrap;
+    }
+}
+dialog .handwritten:focus-within {
+    outline: 2px solid var(--go);
+    outline-offset: 2px;
+}
+dialog .handwritten[data-busy] {
+    opacity: 0.5;
+    cursor: progress;
+}
+dialog .photoNote {
+    margin: 0;
+    color: var(--go);
+    font-weight: 600;
+}
+/* Read again: what slipped last time, above the note. */
+dialog .lookFor {
+    display: grid;
+    gap: 8px;
+}
+dialog .lookFor ul {
+    margin: 0;
+    padding-left: 20px;
+}
+dialog .lookFor li + li {
+    margin-top: 6px;
+}

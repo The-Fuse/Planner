@@ -27,7 +27,10 @@ import {
     label,
     names,
     pages,
+    clock,
     pickQuick,
+    reviseMinutes,
+    revisionQueue,
     position,
     revisable,
     suggest,
@@ -48,7 +51,7 @@ export type Actions = {
 const range = (t: Topic) => (t.starter ? '' : t.start + '–' + t.end);
 const chapters = (n: number) => n + (n === 1 ? ' chapter' : ' chapters');
 const threeSteps = (x: Subject) => (revisable as readonly Subject[]).includes(x);
-const reviseTime = (x: Subject) => (threeSteps(x) ? '30 min' : '10 min');
+const reviseTime = (t: Topic) => clock(threeSteps(t.subject) ? reviseMinutes(t) : 10);
 
 type Door = 'Chapters' | 'Notes' | 'Mistakes';
 type Panel = Door | 'Chapter';
@@ -431,18 +434,19 @@ function SubjectPage({
                 title: brief(fading.topic),
                 where: fading.topic,
                 why: fading.missed ? 'You missed some of this last time.' : 'You’re starting to forget this one.',
-                action: 'Revise · ' + reviseTime(subject),
+                action: 'Revise · ' + reviseTime(fading.topic),
                 run: () => revise(fading.topic),
             };
         const unread = rows.some((h) => position(s, h.topic) <= h.topic.end);
         const reading = s.drafts.some((d) => d.topic.subject === subject);
         if (revising && count('new')) {
-            const t = pickQuick(s, subject, day);
+            // The chapter Today would revise next in this book.
+            const t = revisionQueue(s, day).find((x) => x.subject === subject) ?? pickQuick(s, subject, day);
             return {
                 title: brief(t),
                 where: t,
                 why: 'You haven’t revised this one yet.',
-                action: 'Revise · ' + reviseTime(subject),
+                action: 'Revise · ' + reviseTime(t),
                 run: () => revise(t),
             };
         }

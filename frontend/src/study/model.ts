@@ -171,6 +171,9 @@ export const schema = z.object({
     turn: num,
     revise: z.array(subject).max(8).default(['Polity', 'Economy']),
     planned: z.record(date, topic).default({}), // a chapter kept for revision on one day
+    // Weekdays that belong to one subject, Sunday being 0. The other days then finish one book before the next.
+    week: z.record(z.string().regex(/^[0-6]$/), subject).default({}),
+    reread: z.record(z.string().max(400), date).default({}), // when each finished chapter was last gone over
 });
 export type State = z.infer<typeof schema>;
 export type Update = (patch: Partial<State>) => void;
@@ -195,6 +198,8 @@ export const initial: State = {
     turn: 0,
     revise: ['Polity', 'Economy'],
     planned: {},
+    week: {},
+    reread: {},
 };
 export const stamp = (d: Date) => format(d, 'yyyy-MM-dd');
 export const label = (t: Topic) => t.chapter.replace(/^\d+[.:]\s*/, '');
@@ -213,31 +218,68 @@ export const hours = (m: number) => (m % 60 ? clock(m) : m === 60 ? '1 hour' : m
 export const shortTime = (m: number) => (!m ? 'Off' : m < 60 ? m + 'm' : Math.round(m / 6) / 10 + 'h');
 
 // One length covers the whole day. Questions that are back go first and take at most half of it,
-// then the revision of a finished book, and new reading gets the rest. On a day too short for both,
-// the revision waits: a little reading keeps the book moving.
-export type DayPlan = { questions: number; revise: number; test: number; study: number; later: boolean };
+// then a chapter to read and a finished chapter to revise. A longer day brings in the next ones
+// instead of stretching the first. On a day too short for both, the revision waits.
+export type Slot = { kind: 'study' | 'revise'; minutes: number };
+export type DayPlan = {
+    questions: number;
+    revise: number;
+    test: number;
+    study: number;
+    later: boolean;
+    slots: Slot[]; // the reading and revision, in order
+};
 export function planDay(
     minutes: number,
-    { due = 0, revise = false, begun = false, test = false } = {},
+    {
+        due = 0,
+        revise = false,
+        begun = false,
+        test = false,
+        read = (room) => room, // how much of the room the next chapter takes
+        again = () => 30, // how long the next revision takes, or 0 when there is none
+    }: {
+        due?: number;
+        revise?: boolean;
+        begun?: boolean;
+        test?: boolean;
+        read?: (room: number) => number;
+        again?: (left: number) => number;
+    } = {},
 ): DayPlan {
-    if (!minutes) return { questions: 0, revise: 0, test: 0, study: 0, later: false };
+    const slots: Slot[] = [];
+    const sum = (kind: Slot['kind']) => slots.reduce((n, x) => n + (x.kind === kind ? x.minutes : 0), 0);
+    if (!minutes) return { questions: 0, revise: 0, test: 0, study: 0, later: false, slots };
     const questions = Math.min(due, Math.max(1, Math.floor(minutes / 6)));
-    const left = minutes - questions * 3 - (test ? 20 : 0);
-    const fits = revise && (begun || left >= 45);
-    return {
-        questions,
-        revise: fits ? 30 : 0,
-        test: test ? 20 : 0,
-        study: Math.max(10, left - (fits ? 30 : 0)),
-        later: revise && !fits,
-    };
+    let left = minutes - questions * 3 - (test ? 20 : 0);
+    const later = revise && !begun && left < 45;
+    do {
+        // After the first round, revision needs room for some reading beside it.
+        const fits = revise && !later && (!slots.length || left >= 75);
+        const revising = fits ? again(left) : 0;
+        const studying = read(Math.max(10, left - revising));
+        slots.push({ kind: 'study', minutes: studying });
+        if (revising) slots.push({ kind: 'revise', minutes: revising });
+        left -= studying + revising;
+    } while (left >= 30 && slots.length < 20);
+    return { questions, revise: sum('revise'), test: test ? 20 : 0, study: sum('study'), later, slots };
 }
+const five = (n: number) => Math.ceil(n / 5) * 5;
+// One sitting: as long as the chapter needs, up to an hour and a half.
+const sitting = (t: Topic, from: number) =>
+    t.starter ? 90 : Math.min(90, Math.max(30, five((t.end - from + 1) * t.hardness * 4)));
+export const pageTotal = (t: Topic) => (t.starter ? 0 : t.end - t.start + 1);
+// Going over a finished chapter again is quicker than first reading it: about a minute and a half a page.
+export const rereadMinutes = (t: Topic) => five(pageTotal(t) * 1.5);
+// Then recall, five MCQs and a Mains answer. A long chapter never takes more than half of what is left.
+export const reviseMinutes = (t: Topic, left = 600) =>
+    Math.min(30 + rereadMinutes(t), Math.max(30, Math.floor(left / 10) * 5));
 // Questions already answered today still count towards it, so finishing one does not lengthen the reading.
-export function askedToday(s: State, day: string, revising?: string) {
+export function askedToday(s: State, day: string, ...revising: string[]) {
     return (
-        s.cards.filter((c) => c.attemptedOn === day && c.topic.id !== revising).length +
+        s.cards.filter((c) => c.attemptedOn === day && !revising.includes(c.topic.id)).length +
         s.journal.filter(
-            (e) => e.date === day && e.quick && !e.weekly && !e.bankId && !e.fromNotes && e.topic.id !== revising,
+            (e) => e.date === day && e.quick && !e.weekly && !e.bankId && !e.fromNotes && !revising.includes(e.topic.id),
         ).length
     );
 }
@@ -352,9 +394,16 @@ export function createDraft(s: State, t: Topic, minutes: number): Draft {
         seconds: [0, 0, 0],
     };
 }
-export function suggest(s: State, turn = s.turn) {
-    for (let i = 0; i < s.rotation.length; i++) {
-        const subject = s.rotation[(turn + i) % s.rotation.length];
+// The saved session, or a new one. One that was opened but never read takes the pages this sitting has room for.
+function sized(s: State, t: Topic, minutes: number) {
+    const open = s.drafts.find((d) => d.topic.id === t.id);
+    if (!open) return createDraft(s, t, minutes);
+    return open.seconds.some(Boolean) ? open : refit(open, minutes);
+}
+export function suggest(s: State, turn = s.turn, day?: string) {
+    const own = day && s.week[parseISO(day).getDay()];
+    const order = s.rotation.map((_, i) => s.rotation[(turn + i) % s.rotation.length]);
+    for (const subject of own ? [own, ...order] : order) {
         const pending = s.drafts.find((d) => d.topic.subject === subject);
         if (pending) return pending.topic;
         const rows = book(s, subject);
@@ -367,6 +416,7 @@ export function suggest(s: State, turn = s.turn) {
     return book(s, s.rotation[turn % s.rotation.length])[0];
 }
 export function nextTurn(s: State, subject: Subject) {
+    if (Object.keys(s.week).length) return s.turn;
     const index = s.rotation.indexOf(subject, s.turn);
     const k = index < 0 ? s.rotation.indexOf(subject) : index;
     return k < 0 ? s.turn : (k + 1) % s.rotation.length;
@@ -451,33 +501,116 @@ export function streak(s: State, day: string) {
     return n;
 }
 
-// One finished book is revised each day: recall, Prelims MCQs, then a Mains answer.
-// The chapter stays put for the day once any step is done, and subjects take turns by day.
+// One finished book is revised at a time, a chapter in each revision: read it again, recall it,
+// Prelims MCQs, then a Mains answer. When its last chapter is done, the next finished book follows.
 const revised = (s: State) => (e: Entry) =>
     e.quick && !e.weekly && !e.fromNotes && s.revise.includes(e.topic.subject);
-// Finished books take turns, one for each day with revision.
-function revisionTurns(s: State, day: string) {
-    const subjects = s.revise.filter((x) => book(s, x).length);
-    const before = s.journal.filter((e) => e.date < day && revised(s)(e));
-    return { subjects, earlier: new Set(before.map((e) => e.date)).size };
+// The chapters still to revise as the day began, in order. Once every book is through, the ones due longest.
+export function revisionQueue(s: State, day: string): Topic[] {
+    const journal = s.journal.filter((e) => e.date < day);
+    const seen = new Set(journal.filter(revised(s)).map((e) => e.topic.id));
+    const kept = Object.entries(s.planned).flatMap(([iso, t]) => (iso >= day ? [t.id] : []));
+    const free = (t: Topic) => !kept.includes(t.id);
+    const fresh = s.revise.flatMap((x) => book(s, x)).filter((t) => !seen.has(t.id) && free(t));
+    const back = new Map<string, Topic>(); // a map keeps the first, which is due soonest
+    for (const { entry } of reviews({ ...s, journal }))
+        if (seen.has(entry.topic.id) && free(entry.topic) && !back.has(entry.topic.id))
+            back.set(entry.topic.id, entry.topic);
+    return [...fresh, ...Array.from(back.values())];
 }
-export function revision(s: State, day: string, prefer?: Subject) {
+// The chapters whose revision was started today. A question answered on its own does not count.
+export const begunToday = (s: State, day: string) => Object.keys(s.reread).filter((id) => s.reread[id] === day);
+export type Revision = { topic: Topic; done: boolean[]; next: number };
+export function revisions(s: State, day: string, count: number): Revision[] {
     const pin = s.planned[day];
-    const mine = (e: Entry) => revised(s)(e) || (e.quick && !e.weekly && !e.fromNotes && e.topic.id === pin?.id);
-    const begun = s.journal.findLast((e) => e.date === day && mine(e))?.topic;
-    const { subjects, earlier } = revisionTurns(s, day);
-    if (!subjects.length && !pin) return;
-    const topic =
-        prefer && subjects.includes(prefer) && prefer !== begun?.subject
-            ? pickQuick(s, prefer, day)
-            : (begun ?? pin ?? pickQuick(s, subjects[earlier % subjects.length], day));
-    const today = s.journal.filter((e) => e.date === day && e.topic.id === topic.id && e.quick && !e.fromNotes);
-    const done = [
-        today.some((e) => !e.practice && !e.weekly),
-        s.cards.some((c) => c.kind === 'mcq' && c.topic.id === topic.id && c.attemptedOn === day),
-        today.some((e) => e.practice),
-    ];
-    return { topic, done, next: done.indexOf(false), subjects };
+    const ids = begunToday(s, day);
+    const known = [...(pin ? [pin] : []), ...s.revise.flatMap((x) => book(s, x))];
+    const yesterday = stamp(addDays(parseISO(day), -1));
+    const steps = (topic: Topic): Revision => {
+        const mine = s.journal.filter((e) => e.topic.id === topic.id && e.quick && !e.fromNotes);
+        const today = mine.filter((e) => e.date === day);
+        const read = s.reread[topic.id];
+        const done = [
+            read === day || (read === yesterday && !mine.some((e) => e.date === read)),
+            today.some((e) => !e.practice && !e.weekly),
+            s.cards.some((c) => c.kind === 'mcq' && c.topic.id === topic.id && c.attemptedOn === day),
+            today.some((e) => e.practice),
+        ];
+        return { topic, done, next: done.indexOf(false) };
+    };
+    const begun = ids
+        .flatMap((id) => known.find((t) => t.id === id) ?? [])
+        .map(steps)
+        .sort((a, b) => Number(a.next >= 0) - Number(b.next >= 0));
+    const rest = [...(pin ? [pin] : []), ...revisionQueue(s, day)].filter((t) => !ids.includes(t.id));
+    return [...begun, ...rest.slice(0, Math.max(0, count - begun.length)).map(steps)];
+}
+export const revision = (s: State, day: string): Revision | undefined => revisions(s, day, 1)[0];
+
+type Load = { due?: number; test?: boolean; begun?: boolean };
+// Fill one day from where the books stand. Takes chapters off the revision queue as it uses them.
+function layDay(s: State, iso: string, minutes: number, queue: Topic[], load: Load) {
+    let after = s;
+    const readings: Draft[] = [];
+    const revising: Topic[] = [];
+    const plan = planDay(minutes, {
+        ...load,
+        revise: queue.length > 0,
+        read(room) {
+            const topic = after.selected ?? suggest(after, after.turn, iso);
+            const open = after.drafts.find((x) => x.topic.id === topic.id);
+            const need = sitting(topic, open?.from ?? createDraft(after, topic, 30).from);
+            const length = room - need < 30 ? room : need;
+            const reading = sized(after, topic, length);
+            readings.push(reading);
+            if (!validRange(reading)) return room;
+            after = { ...after, ...finish(after, reading, iso, 'good', '') };
+            return length;
+        },
+        again(left) {
+            const topic = queue.shift();
+            if (!topic) return 0;
+            revising.push(topic);
+            return reviseMinutes(topic, left);
+        },
+    });
+    return { plan, readings, revising, after };
+}
+// Today: how the day was laid out this morning, with what is already done and what comes next.
+export type Agenda = {
+    plan: DayPlan;
+    reads: { draft: Draft; entry?: Entry; minutes: number }[];
+    revs: (Revision & { minutes: number })[];
+    after: State;
+};
+export function agenda(s: State, day: string, minutes: number, load: Load = {}): Agenda {
+    const entries = s.journal.filter((e) => e.date === day && !e.quick);
+    const morning: State = {
+        ...s,
+        journal: s.journal.filter((e) => e.date < day),
+        turn: entries[0]?.turnBefore ?? s.turn,
+        selected: entries.length ? null : s.selected,
+    };
+    const pin = s.planned[day];
+    const queue = [...(pin ? [pin] : []), ...revisionQueue(s, day)];
+    const { plan } = layDay(morning, day, minutes, queue, { ...load, begun: begunToday(s, day).length > 0 });
+    const lengths = (kind: Slot['kind']) => plan.slots.filter((x) => x.kind === kind).map((x) => x.minutes);
+    const study = lengths('study');
+    const open = study.slice(entries.length);
+    // A chapter picked after the day's reading is one more.
+    if (!open.length && s.selected && minutes) open.push(sitting(s.selected, position(s, s.selected)));
+    const reads: Agenda['reads'] = entries.map((e, i) => ({ draft: e, entry: e, minutes: study[i] ?? 0 }));
+    let after = s;
+    for (const length of open) {
+        const topic = after.selected ?? suggest(after, after.turn, day);
+        const draft = sized(after, topic, length);
+        reads.push({ draft, minutes: length });
+        if (!validRange(draft)) break;
+        after = { ...after, ...finish(after, draft, day, 'good', '') };
+    }
+    const revise = lengths('revise');
+    const revs = revisions(s, day, revise.length).map((r, i) => ({ ...r, minutes: revise[i] ?? reviseMinutes(r.topic) }));
+    return { plan, reads, revs, after };
 }
 
 // Use the same bookmark and timer position on Today and when opening a chapter directly.
@@ -514,45 +647,66 @@ export function studied(s: State, day: string, back = 14) {
         }));
 }
 
+// Two sittings with one chapter in a day are one stretch of pages.
+function joined(rows: Draft[]) {
+    return rows.reduce<Draft[]>((out, d) => {
+        const last = out[out.length - 1];
+        if (last?.topic.id !== d.topic.id) return [...out, d];
+        return [...out.slice(0, -1), { ...last, through: Math.max(last.through, d.through) }];
+    }, []);
+}
+export type PlannedDay = {
+    iso: string;
+    reading?: Draft;
+    more: Draft[]; // what a longer day reads after it
+    entry?: Entry;
+    plan: DayPlan;
+    revising?: Subject;
+    revisions: Topic[];
+    done: boolean;
+};
 // Simulate the reading cursor in memory. No forecast is written to the journal.
-// Today can be passed in, because Today already knows what is done and which book was picked.
-export function projectWeek(
-    s: State,
-    day: string,
-    offset: number,
-    today?: { plan: DayPlan; revising?: Subject },
-    length = 7,
-) {
+// Today's load can be passed in, because Today already knows which questions and test it has.
+export function projectWeek(s: State, day: string, offset: number, today?: Load, length = 7) {
     const first = addDays(parseISO(day), offset * 7);
     const end = addDays(first, length - 1);
-    let projection = s;
     const counts = scheduledReviews(s, day);
-    const { subjects: turns, earlier } = revisionTurns(s, day);
-    let turn = earlier;
-    const days: { iso: string; reading?: Draft; entry?: Entry; plan: DayPlan; revising?: Subject }[] = [];
+    const days: PlannedDay[] = [];
+    let projection = s;
+    let queue = revisionQueue(s, day);
     for (let d = offset < 0 ? first : parseISO(day); d <= end; d = addDays(d, 1)) {
         const iso = stamp(d);
-        const own = iso === day ? today : undefined;
-        const pin = iso >= day ? s.planned[iso] : undefined;
-        const plan =
-            own?.plan ?? planDay(budget(s, d), { due: counts.get(iso) ?? 0, revise: turns.length > 0 || !!pin });
-        const revising = own?.revising ?? pin?.subject ?? turns[turn % turns.length];
-        // A day too short for revision leaves the turn to the next one.
-        if (iso >= day && plan.revise && (!pin || turns.includes(pin.subject))) turn++;
-        const minutes = plan.study;
-        const complete = s.journal.findLast((e) => e.date === iso && !e.quick);
-        const entry = complete ?? (iso < day ? s.journal.findLast((e) => e.date === iso) : undefined);
-        let reading: Draft | undefined = entry;
-        if (iso >= day && !complete && minutes) {
-            const topic = projection.selected ?? suggest(projection);
-            reading =
-                projection.drafts.find((x) => x.topic.id === topic.id) ??
-                createDraft(projection, topic, minutes);
-            if (validRange(reading)) {
-                projection = { ...projection, ...finish(projection, reading, iso, 'good', '') };
-            }
+        const load = { due: counts.get(iso) ?? 0 };
+        const entry = s.journal.findLast((e) => e.date === iso && (iso < day || !e.quick));
+        let row: Omit<PlannedDay, 'iso' | 'entry' | 'revising'>;
+        if (iso < day) {
+            const read = s.journal.findLast((e) => e.date === iso && !e.quick) ?? entry;
+            row = { reading: read, more: [], plan: planDay(0), revisions: [], done: true };
+        } else if (iso === day) {
+            const a = agenda(s, day, budget(s, d), today ?? load);
+            const [reading, ...more] = joined(a.reads.map((r) => r.draft));
+            const revisions = a.revs.map((r) => r.topic);
+            const done = !!entry && a.reads.every((r) => r.entry) && a.revs.every((r) => r.next < 0);
+            row = { reading, more, plan: a.plan, revisions, done };
+            projection = a.after;
+            queue = queue.filter((t) => !revisions.some((r) => r.id === t.id));
+        } else {
+            const pin = s.planned[iso];
+            if (!queue.length) queue = s.revise.flatMap((x) => book(s, x));
+            const list = [...(pin ? [pin] : []), ...queue];
+            const laid = layDay(projection, iso, budget(s, d), list, load);
+            queue = list.filter((t) => t !== pin);
+            projection = laid.after;
+            const [reading, ...more] = joined(laid.readings);
+            row = { reading, more, plan: laid.plan, revisions: laid.revising, done: false };
         }
-        if (d >= first) days.push({ iso, reading, entry, plan, revising });
+        if (d >= first)
+            days.push({
+                iso,
+                ...row,
+                entry: iso < day ? row.reading as Entry | undefined : entry,
+                revising: row.revisions[0]?.subject,
+            });
     }
     return days;
 }

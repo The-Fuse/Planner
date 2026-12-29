@@ -291,11 +291,14 @@
         list-style: none;
     }
     .dayRow li {
+        flex: none;
+        /* A long day has more of them, so they narrow to keep to half the page. */
+        width: min(clamp(118px, 12vw, 214px), 50vw / var(--n) - 12px);
         position: relative;
     }
     .dayRow .poster {
         display: block;
-        width: clamp(118px, 12vw, 214px);
+        width: 100%;
         height: clamp(156px, 16vw, 284px);
         border-radius: 18px;
         box-shadow:

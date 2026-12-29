@@ -69,12 +69,15 @@ export function Settings({ s, update, close }: Shared) {
     const [name, setName] = useState(s.name);
     const [err, setErr] = useState('');
     const [restore, setRestore] = useState<State | null>(null);
-    const rotations: [string, Subject[]][] = [
+    const rotations: [string, Subject[], State['week']?][] = [
+        ['Philosophy, Saturday Geography', ['Western Philosophy', 'Indian Philosophy'], { 6: 'Geography' }],
         ['Philosophy and Geography', ['Western Philosophy', 'Geography', 'Indian Philosophy', 'Geography']],
         ['Philosophy only', ['Western Philosophy', 'Indian Philosophy']],
         ['Geography only', ['Geography']],
     ];
-    const chosen = rotations.findIndex(([, r]) => r.join() === s.rotation.join());
+    const chosen = rotations.findIndex(
+        ([, r, week = {}]) => r.join() === s.rotation.join() && JSON.stringify(week) === JSON.stringify(s.week),
+    );
     return (
         <Modal title="Settings" close={close}>
           <div className="librarySheet">
@@ -98,7 +101,10 @@ export function Settings({ s, update, close }: Shared) {
                 Studying now
                 <select
                     value={chosen}
-                    onChange={(e) => update({ rotation: rotations[Number(e.target.value)][1], turn: 0 })}
+                    onChange={(e) => {
+                        const [, rotation, week = {}] = rotations[Number(e.target.value)];
+                        update({ rotation, week, turn: 0, ...(e.target.value === '0' && { selected: null }) });
+                    }}
                 >
                     {chosen < 0 && <option value={-1}>Custom order</option>}
                     {rotations.map(([title], i) => (

@@ -1,72 +1,104 @@
 // How long a day has, and what fits in it. The day changes as the time does, before anything is saved.
-import { useState } from 'react';
+import { CSSProperties, useState } from 'react';
 import { Modal } from './Session';
+import { Cover } from './Cover';
 import { Glyph } from './Glyph';
-import { DayPlan, Draft, dayTimes, hours, label, names, pageCount, clock, Subject } from './model';
+import { Subject, dayTimes, hours, shortTime } from './model';
+
+// One thing in the day: what it is, a line about it, and how long it takes.
+export type DayRow = { kind: string; title: string; about?: string; length: string; subject?: Subject };
+const last = dayTimes.length - 1;
 
 export function DayTime({
     title,
     minutes,
-    plan,
-    reading,
-    revises,
-    asked = 0,
+    fill,
     save,
     close,
 }: {
     title: string;
     minutes: number;
-    plan: (minutes: number) => DayPlan;
-    reading: (minutes: number) => Draft | undefined;
-    revises?: Subject; // the book whose turn it is
-    asked?: number; // questions already answered today
+    fill: (minutes: number) => DayRow[];
     save: (minutes: number) => void;
     close: () => void;
 }) {
     const [n, set] = useState(minutes || 60);
-    const less = [...dayTimes].reverse().find((x) => x < n);
-    const more = dayTimes.find((x) => x > n);
-    const p = plan(n);
-    const next = reading(n);
-    const left = p.questions - asked;
-    const rows = [
-        left > 0 && [left + (left === 1 ? ' question' : ' questions'), clock(left * 3)],
-        p.test > 0 && ['Weekly test', clock(p.test)],
-        (p.revise > 0 || p.later) && [
-            'Revise' + (revises ? ' ' + names[revises] : ' a chapter'),
-            p.revise ? clock(p.revise) : 'Another day',
-        ],
-        p.study > 0 &&
-            next && [label(next.topic), [clock(p.study), pageCount(next)].filter(Boolean).join(' · ')],
-    ].filter((r): r is string[] => !!r);
+    const at = Math.max(0, dayTimes.findIndex((x) => x >= n));
+    const move = (i: number) => set(dayTimes[Math.min(last, Math.max(0, i))]);
+    // What the longer day has that the saved one does not.
+    const had = minutes ? fill(minutes).map((r) => r.kind + r.title) : undefined;
+    const rows = fill(n).map((r) => {
+        const i = had ? had.indexOf(r.kind + r.title) : 0;
+        if (i >= 0) had?.splice(i, 1);
+        return { ...r, added: i < 0 };
+    });
     return (
         <Modal title={title} under=".dayLength" close={close}>
             <div className="dayTime">
                 <div className="stepper">
-                    <button aria-label="Less time" disabled={!less} onClick={() => less && set(less)}>
+                    <button aria-label="Less time" disabled={!at} onClick={() => move(at - 1)}>
                         <Glyph name="less" />
                     </button>
                     <output aria-live="polite">{hours(n)}</output>
-                    <button aria-label="More time" disabled={!more} onClick={() => more && set(more)}>
+                    <button aria-label="More time" disabled={at === last} onClick={() => move(at + 1)}>
                         <Glyph name="add" />
                     </button>
                 </div>
-                <dl>
-                    {rows.map(([what, length]) => (
-                        <div key={what}>
-                            <dt>{what}</dt>
-                            <dd>{length}</dd>
-                        </div>
+                <div className="dayScale">
+                    <input
+                        type="range"
+                        aria-label="Time for the day"
+                        aria-valuetext={hours(n)}
+                        min={0}
+                        max={last}
+                        value={at}
+                        style={{ '--at': at / last } as CSSProperties}
+                        onChange={(e) => move(Number(e.target.value))}
+                    />
+                    <div aria-hidden="true">
+                        {dayTimes.map((m, i) =>
+                            m % 120 ? null : (
+                                <small key={m} style={{ '--at': i / last } as CSSProperties}>
+                                    {shortTime(m)}
+                                </small>
+                            ),
+                        )}
+                    </div>
+                </div>
+                <ol tabIndex={0} aria-label="What fits">
+                    {rows.map((r, i) => (
+                        <li key={i}>
+                            {r.subject ? (
+                                <Cover subject={r.subject} />
+                            ) : (
+                                <span className="cover">
+                                    <Glyph name="rate" />
+                                </span>
+                            )}
+                            <div>
+                                <b>{r.title}</b>
+                                <small>
+                                    <span>{r.kind}</span>
+                                    {r.about && ' · ' + r.about}
+                                </small>
+                            </div>
+                            <span className="dayRowTime">
+                                {r.length}
+                                {r.added && <small>Added</small>}
+                            </span>
+                        </li>
                     ))}
-                </dl>
-                <button className="primary" onClick={() => save(n)}>
-                    Done
-                </button>
-                {minutes > 0 && (
-                    <button className="dayOff" onClick={() => save(0)}>
-                        Take the day off
+                </ol>
+                <div className="dayTimeEnd">
+                    {minutes > 0 && (
+                        <button className="secondary" onClick={() => save(0)}>
+                            Day off
+                        </button>
+                    )}
+                    <button className="primary" onClick={() => save(n)}>
+                        Done
                     </button>
-                )}
+                </div>
             </div>
         </Modal>
     );

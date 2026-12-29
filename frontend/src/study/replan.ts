@@ -2,7 +2,7 @@
 // ChatGPT only turns the words into day lengths. What changed is always worked out here, never taken from its reply.
 import { z } from 'zod';
 import { addDays, format, parseISO } from 'date-fns';
-import { DayPlan, State, Topic, brief, budget, hours, projectWeek, stamp } from './model';
+import { State, Topic, brief, budget, hours, projectWeek, stamp } from './model';
 
 const minutes = z.number().int().min(0).max(600);
 const shape = z.object({
@@ -20,7 +20,7 @@ export function adjustPrompt(s: State, day: string, text: string) {
             d.iso,
             format(parseISO(d.iso), 'EEEE'),
             budget(s, parseISO(d.iso)) + ' min',
-            d.reading ? brief(d.reading.topic) : 'day off',
+            d.reading ? [d.reading, ...d.more].map((x) => brief(x.topic)).join(', then ') : 'day off',
         ].join(' | '),
     );
     return [
@@ -104,7 +104,7 @@ export function keepPlanned(s: State, day: string): State['planned'] {
 export type Tip = { id: string; topic: Topic; right: number; total: number; on: string };
 // A chapter whose latest MCQs went badly, and the first day with room to revise it, three days on.
 // Nothing here asks ChatGPT.
-export function weakChapter(s: State, day: string, today?: { plan: DayPlan }): Tip | undefined {
+export function weakChapter(s: State, day: string, today?: { due?: number; test?: boolean }): Tip | undefined {
     const since = stamp(addDays(parseISO(day), -14));
     const last = new Map<string, State['cards']>();
     for (const c of s.cards) {

@@ -136,6 +136,20 @@
     font-size: 0.8125rem;
     line-height: 1.4;
 }
+/* How many more things a longer day has, in one corner on every card */
+.schedule .planMore {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 4px 7px;
+    border-radius: 8px;
+    color: var(--ink);
+    background: color-mix(in srgb, var(--bg) 78%, transparent);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
 /* The painting thins out behind the pages, so they need no label. */
 .schedule .planPages {
     position: absolute;

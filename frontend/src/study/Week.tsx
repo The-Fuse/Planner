@@ -3,7 +3,7 @@
 import './plan.css';
 import { CSSProperties, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
-import { State, Subject, DayPlan, Update, brief, budget, names, projectWeek, span, studied, tone } from './model';
+import { State, Subject, Update, brief, budget, names, projectWeek, span, studied, tone } from './model';
 import { Glyph } from './Glyph';
 import { Cover } from './Cover';
 import { Adjust } from './Adjust';
@@ -28,35 +28,30 @@ export function Week({
     today,
     openToday,
     settings,
-    fit,
     adjusted,
     update,
     say,
 }: {
     s: State;
     day: string;
-    today: { plan: DayPlan; revising?: Subject; revised: boolean };
+    today: { due: number; test: boolean };
     openToday: () => void;
     settings: () => void;
-    fit: (minutes: number) => DayPlan;
     adjusted: (c: Change) => Partial<State>;
     update: Update;
     say: (text: string) => void;
 }) {
-    const { revising, revised } = today;
     const [asking, ask] = useState(false);
     const [change, preview] = useState<Change>(); // shown on the calendar, not saved
     const [hidden, hide] = useState(hiddenTip);
     const shown = useMemo(() => (change ? { ...s, ...adjusted(change) } : s), [s, change]);
-    const length = budget(shown, parseISO(day));
-    const plan = length === budget(s, parseISO(day)) ? today.plan : fit(length);
     const moved = (iso: string) =>
         !!change && budget(shown, parseISO(iso)) !== budget(s, parseISO(iso));
     const days = useMemo(
-        () => [...studied(s, day), ...projectWeek(shown, day, 0, { plan, revising }, ahead)],
-        [shown, day, JSON.stringify(plan), revising],
+        () => [...studied(s, day), ...projectWeek(shown, day, 0, today, ahead)],
+        [shown, day, today.due, today.test],
     );
-    const found = useMemo(() => weakChapter(s, day, today), [s, day, JSON.stringify(plan)]);
+    const found = useMemo(() => weakChapter(s, day, today), [s, day, today.due, today.test]);
     const tip = !change && found?.id !== hidden ? found : undefined;
     const top = useRef<HTMLDivElement>(null);
     const list = useRef<HTMLOListElement>(null);
@@ -114,14 +109,21 @@ export function Week({
                 </ol>
             </div>
             <ol className="planDays" ref={list}>
-                {days.map(({ iso, reading, entry, plan, revising }, i) => {
+                {days.map(({ iso, reading, more, entry, plan, revising, revisions, done }, i) => {
                     const d = parseISO(iso);
                     const now = iso === day;
-                    const done = iso < day || (now && !!entry && (!plan.revise || revised));
                     const topic = reading?.topic;
                     const read = reading && !entry?.quick ? span(reading) : undefined;
                     const pin = iso >= day ? shown.planned[iso] : undefined; // that day names the chapter
                     const also = (iso < day || plan.revise > 0) && revising;
+                    // What the card does not name: sittings after the first chapter and the first revision.
+                    const extra = plan.slots.length - 1 - (also ? 1 : 0);
+                    const sittings = plan.slots.filter((x) => x.kind === 'study').length;
+                    const rest = [
+                        ...(sittings > more.length + 1 ? ['more of this chapter'] : []),
+                        ...more.map((x) => brief(x.topic)),
+                        ...revisions.slice(1).map((r) => 'revise ' + brief(r)),
+                    ].join(', ');
                     const block = topic && (
                         <>
                             <Cover subject={topic.subject} />
@@ -132,6 +134,12 @@ export function Week({
                                     {also && ' · ' + (pin?.subject === also ? brief(pin) : short(also))}
                                 </small>
                             </span>
+                            {extra > 0 && (
+                                <span className="planMore" title={rest}>
+                                    <span aria-hidden="true">+{extra}</span>
+                                    <span className="unseen">and {rest}</span>
+                                </span>
+                            )}
                             {read && (
                                 <>
                                     <span className="planPages">

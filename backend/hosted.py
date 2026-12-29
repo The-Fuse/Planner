@@ -10,7 +10,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, StrictBool, constr
-from replies import INSTRUCTIONS, deltas
+from replies import INSTRUCTIONS, Photos, deltas, message
 from study import authorize
 
 URL = "https://api.openai.com/v1/responses"
@@ -30,6 +30,7 @@ router = APIRouter(prefix="/api/study/tutor", dependencies=[Depends(authorize), 
 
 class Question(BaseModel):
     prompt: constr(strip_whitespace=True, min_length=1, max_length=52000)
+    images: Photos = []
     live: StrictBool = False  # send the reply as it is written, one JSON object a line
 
 
@@ -53,14 +54,14 @@ def title(model):
     return "GPT-" + " ".join(w.capitalize() for w in rest.split("-")) if maker == "gpt" and rest else model
 
 
-def ask(prompt):
+def ask(prompt, images=()):
     """The model's name first, once OpenAI has accepted the request, then the reply in pieces."""
     key = os.getenv("OPENAI_API_KEY", "").strip()
     if not key:
         raise HTTPException(503, "Add OPENAI_API_KEY on the server to use ChatGPT here.")
     model = os.getenv("OPENAI_MODEL", "").strip() or MODEL
     body = {"model": model, "stream": True, "store": False, "max_output_tokens": MOST,
-            "instructions": INSTRUCTIONS, "input": [{"role": "user", "content": prompt}]}
+            "instructions": INSTRUCTIONS, "input": [message(prompt, images)]}
     with httpx.Client(headers={"Authorization": "Bearer " + key}, timeout=60) as client:
         with client.stream("POST", URL, json=body) as result:
             if not result.is_success:
@@ -90,7 +91,7 @@ def lines(parts):
 
 @router.post("/review")
 def review(data: Question):
-    parts = ask(data.prompt)
+    parts = ask(data.prompt, data.images)
     try:
         model = next(parts)  # a refusal here is still a plain HTTP error
         if data.live:

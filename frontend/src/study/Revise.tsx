@@ -19,12 +19,13 @@ import { Evaluation, chapterAsk, chapterPrompt, evaluationPrompt, recallPrompt }
 import { exercise } from './exam';
 import { mcqParts, mcqTitle, mcqSetPrompt, parseMcqSet, prelimsMarks } from './practice';
 import { Pyq, loadPyqs, wordGoal, askedLine, revisionPyq } from './pyq';
-import { Draft, PracticeCard, Rating, ReviewDraft, Topic, label } from './model';
+import { Handwritten, usePhotos, writeHere } from './Handwritten';
+import { Draft, PracticeCard, Rating, ReviewDraft, Topic, label, names as books, pageTotal, rereadMinutes } from './model';
 import { ReviewState } from '../revision';
 import { localToday } from '../day';
 
-const names = ['Recall', 'MCQs', 'Mains'];
-// In the revision slot the bars are its three parts, and any of them can be opened.
+const names = ['Read', 'Recall', 'MCQs', 'Mains'];
+// In the revision slot the bars are its four parts, and any of them can be opened.
 const slotBars = (at: number, fill: number, jump: (i: number) => void, here?: () => void): Bar[] =>
     names.map((name, i) => ({
         name,
@@ -107,6 +108,8 @@ export function Review({
         correction,
         seconds: [0, 0, 0],
     };
+    const [photo, tellPhoto] = useState(''); // how reading a handwritten answer is going
+    const [photos, addPhotos] = usePhotos(q, recall);
     const helper = useHelper(study, at, 10, previous ?? '', replies);
     const ready = !practice || count > 0;
     function check() {
@@ -133,7 +136,7 @@ export function Review({
 
     const progress = practice ? (started ? (total - left) / total : 0) : Math.min(0.9, count / 60);
     const bars = jump
-        ? slotBars(practice ? 2 : 0, reveal ? 1 : progress, jump, reveal ? rewrite : undefined)
+        ? slotBars(practice ? 3 : 1, reveal ? 1 : progress, jump, reveal ? rewrite : undefined)
         : [
               {
                   name: practice ? 'Write' : 'Recall',
@@ -143,7 +146,7 @@ export function Review({
               { name: 'Check', fill: reveal ? 1 : 0, go: !reveal && !waiting && ready ? check : undefined },
           ];
     const prompt = practice
-        ? evaluationPrompt({ topic, question: q, response: recall }, outOf)
+        ? evaluationPrompt({ topic, question: q, response: recall }, outOf, photos.length)
         : whole
           ? chapterPrompt({ topic, response: recall })
           : recallPrompt({ topic, question: q, response: recall });
@@ -309,7 +312,7 @@ export function Review({
                         )}
                     </div>
                 )}
-                <Bars items={bars} at={jump ? (practice ? 2 : 0) : at} />
+                <Bars items={bars} at={jump ? (practice ? 3 : 1) : at} />
             </Stage>
             <section className="sheet">
                 <div className="sheetBody" key={shown} ref={work}>
@@ -326,13 +329,14 @@ export function Review({
                                 maxLength={25000}
                                 placeholder={
                                     practice
-                                        ? 'Book closed. Start writing…'
+                                        ? writeHere()
                                         : whole
                                           ? 'Book closed. Write every point that comes back, in any order. Or say it out loud…'
                                           : 'Book closed. Write what you remember, or say it out loud…'
                                 }
                                 onChange={(e) => change({ ...draft, recall: e.target.value })}
                             />
+                            {photo && <p className="photoNote" aria-live="polite">{photo}</p>}
                         </>
                     ) : (
                         <>
@@ -349,6 +353,7 @@ export function Review({
                                             shape: 'check',
                                         }}
                                         prompt={prompt}
+                                        images={photos}
                                         replies={replies}
                                         renderReply={(text) => <CheckedCopy {...copy} text={text} />}
                                         renderLive={(text) => liveCopy({ ...copy, text })}
@@ -387,7 +392,21 @@ export function Review({
                                     <Glyph name="hint" /> Hint
                                 </button>
                             )}
-                            {practice && !waiting ? (
+                            {practice && !waiting && (
+                                <Handwritten
+                                    held={photos.length}
+                                    tell={tellPhoto}
+                                    add={(text, pages) => {
+                                        addPhotos(pages);
+                                        const { draft, change } = latest.current;
+                                        change({
+                                            ...draft,
+                                            recall: [draft.recall.trim(), text].filter(Boolean).join('\n\n').slice(0, 25000),
+                                        });
+                                    }}
+                                />
+                            )}
+                            {practice && !waiting && count > 0 ? (
                                 <span className="tally">
                                     <span className="meter" aria-hidden="true">
                                         <i style={{ width: Math.min(100, (count / goal) * 100) + '%' }} />
@@ -410,6 +429,104 @@ export function Review({
                             </button>
                         </>
                     )}
+                </div>
+            </section>
+        </div>
+    );
+}
+
+// The first step: the chapter again, book open. What is worth keeping goes straight into the short note.
+export function Reread({
+    draft,
+    change,
+    previous,
+    missed,
+    close,
+    jump,
+}: {
+    draft: ReviewDraft; // the recall that follows, so the note is already there when it opens
+    change: (d: ReviewDraft) => void;
+    previous?: string;
+    missed: PracticeCard[];
+    close: () => void;
+    jump: (step: number) => void;
+}) {
+    const { topic, correction } = draft;
+    const total = rereadMinutes(topic) * 60;
+    const [begun] = useState(Date.now);
+    const [now, setNow] = useState(begun);
+    useEffect(() => {
+        const id = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(id);
+    }, []);
+    const gone = Math.floor((now - begun) / 1000);
+    const left = Math.max(0, total - gone);
+    const count = pageTotal(topic);
+    const roomy = useWide(1200);
+    const before = (previous || missed.length > 0) && (
+        <div className="lookFor">
+            {previous && (
+                <p className="lastTime" title="Your short note from last time">
+                    <Glyph name="note" label="My note from last time" /> {previous}
+                </p>
+            )}
+            {missed.length > 0 && (
+                <>
+                    <b>You missed these before</b>
+                    <ul>
+                        {missed.slice(0, 5).map((c) => (
+                            <li key={c.id}>{mcqTitle(c.question)}</li>
+                        ))}
+                    </ul>
+                </>
+            )}
+        </div>
+    );
+    return (
+        <div className="focus">
+            <Stage
+                topic={topic}
+                close={close}
+                clock={
+                    total > 0 && (
+                        <span className="clock" role="timer" aria-label={'Time left ' + mmss(left)}>
+                            {left ? mmss(left) : 'Time is up'}
+                        </span>
+                    )
+                }
+            >
+                <p className="where">{books[topic.subject]}</p>
+                <h2 className="bigAsk" data-long={label(topic).length > 60 || undefined}>
+                    {label(topic)}
+                </h2>
+                <div className="askMeta">
+                    <span className="marks">
+                        {topic.starter
+                            ? 'Read your notes again'
+                            : (count === 1 ? 'Read page ' + topic.start : `Read pages ${topic.start}–${topic.end}`) +
+                              ` again · about ${rereadMinutes(topic)} min`}
+                    </span>
+                </div>
+                {roomy && before && <div className="beside">{before}</div>}
+                <Bars items={slotBars(0, total ? gone / total : 0, jump)} at={0} />
+            </Stage>
+            <section className="sheet">
+                <div className="sheetBody">
+                    {!roomy && before}
+                    <textarea
+                        className="page"
+                        aria-label="My short note"
+                        value={correction}
+                        maxLength={25000}
+                        placeholder="Book open. Jot only what you keep forgetting…"
+                        onChange={(e) => change({ ...draft, correction: e.target.value })}
+                    />
+                </div>
+                <div className="dock">
+                    <span className="tally" />
+                    <button className="primary" onClick={() => jump(1)}>
+                        Close the book, recall <Glyph name="next" />
+                    </button>
                 </div>
             </section>
         </div>
@@ -557,7 +674,7 @@ export function McqRound({
                         )}
                     </div>
                 )}
-                <Bars items={slotBars(1, over ? 1 : i / size, jump)} at={1} />
+                <Bars items={slotBars(2, over ? 1 : i / size, jump)} at={2} />
             </Stage>
             <section className="sheet">
                 <div className="sheetBody" key={card?.id ?? 'end' + round + asking}>
@@ -656,7 +773,7 @@ export function McqRound({
                 {!card && asking && (
                     <div className="dock">
                         <span className="tally" />
-                        <button className="hintButton" onClick={() => jump(2)}>
+                        <button className="hintButton" onClick={() => jump(3)}>
                             Skip to Mains <Glyph name="next" />
                         </button>
                     </div>
@@ -664,12 +781,12 @@ export function McqRound({
                 {over && (
                     <div className="dock">
                         {missed.length > 0 && (
-                            <button className="hintButton" onClick={again ? () => jump(2) : retry}>
+                            <button className="hintButton" onClick={again ? () => jump(3) : retry}>
                                 {again ? 'Skip to Mains' : 'Retry missed'}
                             </button>
                         )}
                         <span className="tally" />
-                        <button className="primary" onClick={again ? retry : () => jump(2)}>
+                        <button className="primary" onClick={again ? retry : () => jump(3)}>
                             {again ? 'Retry missed' : 'Write Mains'}
                             <Glyph name={again ? 'refresh' : 'next'} />
                         </button>
