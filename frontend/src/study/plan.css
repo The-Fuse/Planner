@@ -90,7 +90,7 @@
     background: var(--tint);
 }
 .schedule .tone-western-philosophy {
-    --day: #7468ad;
+    --day: #7b3fe0;
 }
 .schedule .tone-geography {
     --day: #3d8a5c;
@@ -141,9 +141,6 @@
 /* A chapter that goes on from the day before stands back, so each new chapter shows. */
 .schedule .goesOn .planText strong {
     font-weight: 500;
-}
-.schedule .goesOn .planBlock .cover {
-    opacity: 0.45;
 }
 /* How many more things a longer day has, in one corner on every card */
 .schedule .planMore {
@@ -323,4 +320,10 @@ dialog .adjust .askBar .send:not(:disabled) {
     .schedule .planBlock {
         --tint: color-mix(in srgb, var(--day) 24%, #161d19);
     }
+}
+.planEnd {
+    margin: 20px 0 8px;
+    color: var(--ink-2);
+    font-size: 0.875rem;
+    text-align: center;
 }

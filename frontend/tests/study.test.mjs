@@ -12,6 +12,7 @@ const { outputFiles } = await build({
 const {
     book,
     bookDates,
+    wholePlan,
     readingLeft,
     findChapters,
     examPapers,
@@ -381,4 +382,14 @@ test('every chapter in the plan has its days, in order, and a book ends on its l
     const t = { ...first, start: 1, end: 10, hardness: 3 };
     assert.equal(readingLeft(initial, t), 120);
     assert.equal(readingLeft(initial, { ...t, starter: true }), 0);
+});
+
+test('the calendar runs to the last planned chapter', () => {
+    const s = { ...initial, revise: ['Economy'], weekday: 120, weekend: 300 };
+    const last = Object.values(bookDates(s, dayOne).days).map((d) => d[1]).sort().pop();
+    const plan = wholePlan(s, dayOne, undefined, 7);
+    assert.equal(plan[0].iso, dayOne);
+    assert.equal(plan[plan.length - 1].iso, last);
+    assert.ok(plan.length > 56);
+    assert.equal(wholePlan(s, dayOne, undefined, plan.length + 5).length, plan.length + 5);
 });

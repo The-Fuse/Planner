@@ -520,6 +520,10 @@
         box-shadow: 0 8px 32px rgb(0 0 0 / 0.18);
         transform: translateX(-50%);
     }
+    /* So the last week can scroll clear of the tip */
+    .schedule:has(.planTip) .planEnd {
+        margin-bottom: 170px;
+    }
     .schedule .planChange {
         bottom: 24px;
         width: min(440px, 100%);

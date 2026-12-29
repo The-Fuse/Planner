@@ -793,11 +793,19 @@ export function projectWeek(s: State, day: string, offset: number, today?: Load,
     return days;
 }
 
+// Every day from today to the last planned chapter, and never less than `least` days.
+export function wholePlan(s: State, day: string, today: Load | undefined, least: number) {
+    const coming = projectWeek(s, day, 0, today, horizon);
+    const last = Object.values(bookDates(s, day, today, coming).days).reduce((x, [, to]) => (to > x ? to : x), day);
+    return coming.slice(0, Math.max(least, coming.findIndex((d) => d.iso === last) + 1));
+}
+
 // The day each book's last chapter falls on: its first reading, or its first revision once it is finished.
 // Books that are not being studied have none.
 export const finishDates = (s: State, day: string, today?: Load) => bookDates(s, day, today).ends;
 // And the first and last day of every chapter still to read, or to revise once its book is finished.
-export function bookDates(s: State, day: string, today?: Load) {
+const horizon = 730; // days, enough to finish every book
+export function bookDates(s: State, day: string, today?: Load, coming = projectWeek(s, day, 0, today, horizon)) {
     const seen = new Set(s.journal.filter((e) => e.date < day && revised(s)(e)).map((e) => e.topic.id));
     const left = new Map<Subject, Set<string>>();
     for (const x of subjects) {
@@ -807,7 +815,7 @@ export function bookDates(s: State, day: string, today?: Load) {
     }
     const ends: Partial<Record<Subject, string>> = {};
     const days: Record<string, [string, string]> = {};
-    for (const { iso, sittings } of projectWeek(s, day, 0, today, 730))
+    for (const { iso, sittings } of coming)
         for (const { topic: t, draft, part } of sittings) {
             const open = left.get(t.subject);
             if (!open?.has(t.id) || !!draft === s.revise.includes(t.subject)) continue;

@@ -3,7 +3,7 @@
 import './plan.css';
 import { CSSProperties, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
-import { PlannedDay, State, Subject, Update, brief, clock, hours, label, budget, names, projectWeek, span, studied, tone } from './model';
+import { PlannedDay, State, Subject, Update, brief, clock, hours, label, budget, names, span, studied, tone, wholePlan } from './model';
 import { Glyph } from './Glyph';
 import { Cover } from './Cover';
 import { Adjust } from './Adjust';
@@ -11,7 +11,7 @@ import { DayRow, DayRows, pageRange, reviseKind } from './DayTime';
 import { Modal } from './Session';
 import { Change, dayName, describe, weakChapter } from './replan';
 
-const ahead = 8 * 7;
+const ahead = 8 * 7; // days drawn at first, and again each time the end comes near
 // A tip that was put away stays away on this device until that chapter has new results.
 const hiddenKey = 'planner-tip-off';
 const hiddenTip = () => {
@@ -95,10 +95,12 @@ export function Week({
     const shown = useMemo(() => (change ? { ...s, ...adjusted(change) } : s), [s, change]);
     const moved = (iso: string) =>
         !!change && budget(shown, parseISO(iso)) !== budget(s, parseISO(iso));
-    const days = useMemo(
-        () => [...studied(s, day), ...projectWeek(shown, day, 0, today, ahead)],
-        [shown, day, today.due, today.test],
-    );
+    const coming = useMemo(() => wholePlan(shown, day, today, ahead), [shown, day, today.due, today.test]);
+    const [drawn, draw] = useState(ahead);
+    // A change far ahead is drawn too, so it can be brought into view.
+    const upTo = Math.max(drawn, change ? coming.findIndex((d) => moved(d.iso)) + 7 : 0);
+    const days = useMemo(() => [...studied(s, day), ...coming.slice(0, upTo)], [s, day, coming, upTo]);
+    const whole = upTo >= coming.length;
     const found = useMemo(() => weakChapter(s, day, today), [s, day, today.due, today.test]);
     const tip = !change && found?.id !== hidden ? found : undefined;
     const top = useRef<HTMLDivElement>(null);
@@ -130,11 +132,13 @@ export function Week({
                 (x) => !x.classList.contains('planTip') && x.getBoundingClientRect().bottom > edge + 12,
             );
             if (first?.dataset.day) setMonth(first.dataset.day);
+            if (!whole && list.current!.getBoundingClientRect().bottom < window.innerHeight * 3)
+                draw((n) => n + ahead);
         }
         read();
         window.addEventListener('scroll', read, { passive: true });
         return () => window.removeEventListener('scroll', read);
-    }, [days]);
+    }, [days, whole]);
     return (
         <section className="schedule">
             <div className="planTop" ref={top}>
@@ -283,6 +287,7 @@ export function Week({
                     );
                 })}
             </ol>
+            {whole && <p className="planEnd">Your plan ends here</p>}
             {change && (
                 <div className="planChange" aria-live="polite">
                     {describe(change, day).map((line) => (
