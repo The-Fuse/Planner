@@ -1022,7 +1022,7 @@
         isolation: isolate;
         --half: 470px;
         --lid: max(28px, (100dvh - 940px) / 2); /* a tall screen shows more painting, not an emptier sheet */
-        --head: calc(var(--lid) + 10px); /* a little more above the sheet than below it */
+        --head: calc(var(--lid) + 26px); /* more above the sheet than below it */
         --edge: calc(50% - min(var(--half), 50% - var(--side)));
         grid-template: calc(var(--head) + 72px) auto minmax(0, 1fr) auto var(--lid) / min(940px, 100%);
         justify-content: center;
