@@ -3,7 +3,7 @@
 @media (min-width: 900px) {
     :root {
         --bar-top: env(safe-area-inset-top);
-        --top: 42px; /* above every top bar, which is 54px tall */
+        --top: 52px; /* above every top bar, which is 54px tall */
         --below: 24px; /* and under it, before the page starts */
         --side: max(clamp(28px, 3.9vw, 56px), (100vw - 1720px) / 2);
         --on-art: #16302a;
