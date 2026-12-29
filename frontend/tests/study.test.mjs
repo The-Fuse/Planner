@@ -11,6 +11,8 @@ const { outputFiles } = await build({
 });
 const {
     book,
+    bookDates,
+    readingLeft,
     findChapters,
     examPapers,
     resumePoint,
@@ -335,4 +337,46 @@ test('each book being studied has the day it ends', () => {
     assert.ok(end.sittings.some((x) => x.topic.id === last.id && x.draft.through === last.end));
     // More time ends it sooner.
     assert.ok(finishDates({ ...s, weekday: 240 }, dayOne)['Western Philosophy'] < ends['Western Philosophy']);
+});
+
+test('a page or two left at the end joins the sitting before', () => {
+    const t = { ...first, start: 1, end: 13, hardness: 2 };
+    assert.equal(createDraft(initial, t, 90).through, 13); // 11 pages would leave two over
+    assert.ok(createDraft(initial, { ...t, end: 20 }, 90).through < 18);
+    assert.equal(createDraft(initial, t, 15).through < 13, true);
+});
+test('a long chapter is revised over two days, its pages first', () => {
+    const polity = book(initial, 'Polity');
+    const at = polity.findIndex((t) => t.end - t.start > 45);
+    const [before, long, after] = polity.slice(at - 1, at + 2);
+    let s = { ...initial, revise: ['Polity'], planned: {} };
+    for (const t of polity.slice(0, at)) s = revise(s, t, '2026-12-20');
+    const [one, two, three] = projectWeek({ ...s, weekday: 120 }, dayOne, 0, { due: 0 });
+    const rev = (d) => d.sittings.filter((x) => !x.draft).map((x) => [x.topic.id, x.part, x.minutes]);
+    assert.deepEqual(rev(one), [[long.id, 'pages', 75]]);
+    assert.deepEqual(rev(two), [[long.id, 'rest', 30]]);
+    assert.equal(rev(three)[0][0], after.id);
+    assert.ok(before);
+    // Reading the pages finishes today's part, and the day after goes on from recall.
+    const read = readAgain(s, long);
+    assert.equal(agenda(read, dayOne, 120).revs[0].next, -1);
+    assert.deepEqual(agenda(read, '2026-12-29', 120).revs.map((r) => [r.next, r.part, r.minutes]), [[1, 'rest', 30]]);
+    assert.deepEqual(rev(projectWeek({ ...read, weekday: 120 }, dayOne, 0)[1]), [[long.id, 'rest', 30]]);
+    // A day with room for all of it keeps it whole.
+    assert.equal(agenda(s, dayOne, 300).revs[0].part, undefined);
+});
+
+test('every chapter in the plan has its days, in order, and a book ends on its last one', () => {
+    const s = { ...initial, revise: ['Economy'], weekday: 120, weekend: 300 };
+    const { ends, days } = bookDates(s, dayOne);
+    for (const x of ['Western Philosophy', 'Economy']) {
+        const got = book(s, x).map((t) => days[t.id]);
+        assert.ok(got.every(([from, to]) => from <= to));
+        assert.ok(got.every((d, i) => !i || got[i - 1][1] <= d[0]));
+        assert.equal(got[got.length - 1][1], ends[x]);
+    }
+    assert.equal(days[book(s, 'Art & Culture')[0].id], undefined);
+    const t = { ...first, start: 1, end: 10, hardness: 3 };
+    assert.equal(readingLeft(initial, t), 120);
+    assert.equal(readingLeft(initial, { ...t, starter: true }), 0);
 });

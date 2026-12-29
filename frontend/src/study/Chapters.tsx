@@ -1,8 +1,9 @@
-// One book in order. The strip shows how fresh every chapter is, and sliding along it moves the list.
-import { useEffect, useRef, useState } from 'react';
+// One book in order: the strip and rows a wide screen shows beside the painting, and the phone's own page.
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { addDays, format, parseISO } from 'date-fns';
 import { Glyph } from './Glyph';
-import { Held } from './memory';
-import { Topic, brief, label, ordinal } from './model';
+import { Held, chapterNotes, mistakes } from './memory';
+import { State, Subject, Topic, brief, clock, label, ordinal, position, readingLeft, reviseMinutes, stamp } from './model';
 
 export function FreshnessStrip({ rows, at }: { rows: Held[]; at?: number }) {
     return (
@@ -53,25 +54,52 @@ export function BookRows({
     );
 }
 
+const on = (iso: string, day: string) =>
+    iso === day
+        ? 'Today'
+        : iso === stamp(addDays(parseISO(day), 1))
+          ? 'Tomorrow'
+          : format(parseISO(iso), 'd MMM');
+// The days a chapter falls on: “Today”, “Until 3 Jan”, “20–21 Mar” or “28 Mar – 3 Apr”.
+export function daysOf([from, to]: [string, string], day: string) {
+    if (from === to) return on(from, day);
+    if (from === day) return 'Until ' + format(parseISO(to), 'd MMM');
+    if (from.slice(0, 7) === to.slice(0, 7)) return format(parseISO(from), 'd') + '–' + format(parseISO(to), 'd MMM');
+    return format(parseISO(from), 'd MMM') + ' – ' + format(parseISO(to), 'd MMM');
+}
+const some = (n: number, one: string) => n > 0 && n + ' ' + one + (n === 1 ? '' : 's');
+const long = (m: number) => (m < 90 ? clock(m) : Math.round(m / 60) + 'h');
+
+// The phone's page: the painting, the strip that slides through the book, then every chapter with its days and how long it takes, or what it left behind.
 export function Chapters({
+    s,
+    day,
+    subject,
     rows,
-    back,
+    days,
+    current,
+    place,
     pick,
-    search,
+    action,
 }: {
+    s: State;
+    day: string;
+    subject: Subject;
     rows: Held[];
-    back: () => void;
+    days: Record<string, [string, string]>;
+    current?: Topic; // the chapter the button is for
+    place: ReactNode;
     pick: (topic: Topic) => void;
-    search: () => void;
+    action?: { label: string; run: () => void };
 }) {
-    const [at, setAt] = useState(0);
-    const bar = useRef<HTMLDivElement>(null);
     const list = useRef<HTMLUListElement>(null);
+    const bar = useRef<HTMLDivElement>(null);
+    const [at, setAt] = useState(0);
     const slid = useRef(0); // while the strip is held, it leads and the page follows
     useEffect(() => {
         function follow() {
-            if (Date.now() - slid.current < 200) return;
-            const line = bar.current!.getBoundingClientRect().bottom + 4;
+            if (Date.now() - slid.current < 200 || !bar.current) return;
+            const line = bar.current.getBoundingClientRect().bottom + 4;
             const items = Array.from(list.current!.children);
             const i = items.findIndex((x) => x.getBoundingClientRect().bottom > line);
             setAt(i < 0 ? items.length - 1 : i);
@@ -83,39 +111,91 @@ export function Chapters({
     function slide(i: number) {
         slid.current = Date.now();
         setAt(i);
-        const row = list.current!.children[i].getBoundingClientRect();
-        window.scrollBy(0, row.top - bar.current!.getBoundingClientRect().bottom);
+        // Measured from where the strip rests, because it rides up with the painting before that.
+        const rest = parseFloat(getComputedStyle(bar.current!).top) + bar.current!.offsetHeight;
+        window.scrollBy(0, list.current!.children[i].getBoundingClientRect().top - rest);
     }
+    const revising = s.revise.includes(subject);
+    // Far into a long book, open at the chapter to do now. Coming back from a chapter keeps the place.
+    useEffect(() => {
+        const row = list.current?.querySelector('[aria-current]')?.getBoundingClientRect();
+        if (row && !window.scrollY && row.bottom > window.innerHeight - 120)
+            window.scrollTo(0, row.top - window.innerHeight / 3);
+    }, []);
     return (
-        <div className="plainPage">
-            <div className="pageBar" ref={bar}>
-                <div className="pageBarRow">
-                    <button className="icon" aria-label="Back" onClick={back}>
-                        <Glyph name="back" />
-                    </button>
-                    <h1>Chapters</h1>
-                    <button className="icon" aria-label="Search chapters and notes" onClick={search}>
-                        <Glyph name="search" />
+        <div className="subject chapterBook">
+            {place}
+            {rows.length > 1 && (
+                <div className="slider" ref={bar}>
+                    <FreshnessStrip rows={rows} at={at} />
+                    <input
+                        type="range"
+                        aria-label="Go to chapter"
+                        aria-valuetext={label(rows[at].topic)}
+                        min={0}
+                        max={rows.length - 1}
+                        value={at}
+                        onChange={(e) => slide(Number(e.target.value))}
+                    />
+                </div>
+            )}
+            <ul className="chapterDays" ref={list}>
+                {rows.map(({ topic: t, grip }) => {
+                    const now = t.id === current?.id;
+                    const page = position(s, t);
+                    const reading = !revising && !t.starter && page > t.start && page <= t.end;
+                    const done = grip !== 'new' && !now;
+                    const minutes = revising ? reviseMinutes(t) : readingLeft(s, t);
+                    const kept = [
+                        some(chapterNotes(s, t).length, 'note'),
+                        some(mistakes(s, day, subject, t).length, 'mistake'),
+                    ].filter(Boolean);
+                    const about = reading
+                        ? 'Page ' + page + ' of ' + t.end
+                        : done && kept.length
+                          ? kept.join(' · ')
+                          : !done && days[t.id]
+                            ? daysOf(days[t.id], day)
+                            : !t.starter && 'p. ' + t.start + '–' + t.end;
+                    return (
+                        <li key={t.id}>
+                            <button
+                                className={done ? 'done' : undefined}
+                                aria-current={now || undefined}
+                                onClick={() => pick(t)}
+                            >
+                                <span className="grow">
+                                    <strong>{brief(t)}</strong>
+                                    {about && <small>{about}</small>}
+                                </span>
+                                {grip === 'fading' && !reading ? (
+                                    <small className="fadingWord">Fading</small>
+                                ) : done && !reading ? (
+                                    <Glyph name="done" label="Done" />
+                                ) : (
+                                    minutes > 0 && <small>{long(minutes) + (reading ? ' left' : '')}</small>
+                                )}
+                                {reading && (
+                                    <span className="readLine" aria-hidden="true">
+                                        <i style={{ width: ((page - t.start) / (t.end - t.start + 1)) * 100 + '%' }} />
+                                    </span>
+                                )}
+                            </button>
+                        </li>
+                    );
+                })}
+            </ul>
+            {action && (
+                <div className="chapterDock">
+                    <button
+                        className="primary"
+                        aria-label={current && action.label + ', ' + brief(current)}
+                        onClick={action.run}
+                    >
+                        {action.label} <Glyph name="next" />
                     </button>
                 </div>
-                {rows.length > 1 && (
-                    <div className="slider">
-                        <FreshnessStrip rows={rows} at={at} />
-                        <input
-                            type="range"
-                            aria-label="Go to chapter"
-                            aria-valuetext={label(rows[at].topic)}
-                            min={0}
-                            max={rows.length - 1}
-                            value={at}
-                            onChange={(e) => slide(Number(e.target.value))}
-                        />
-                    </div>
-                )}
-            </div>
-            <ul className="bookList" ref={list}>
-                <BookRows {...{ rows, pick }} />
-            </ul>
+            )}
         </div>
     );
 }

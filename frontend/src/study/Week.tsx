@@ -7,7 +7,7 @@ import { PlannedDay, State, Subject, Update, brief, clock, hours, label, budget,
 import { Glyph } from './Glyph';
 import { Cover } from './Cover';
 import { Adjust } from './Adjust';
-import { DayRow, DayRows, pageRange } from './DayTime';
+import { DayRow, DayRows, pageRange, reviseKind } from './DayTime';
 import { Modal } from './Session';
 import { Change, dayName, describe, weakChapter } from './replan';
 
@@ -36,8 +36,8 @@ function DaySheet({
     openToday?: () => void;
     close: () => void;
 }) {
-    const rows: DayRow[] = sittings.map(({ topic: t, draft, minutes, done }) => ({
-        kind: draft ? 'Study' : 'Revise',
+    const rows: DayRow[] = sittings.map(({ topic: t, draft, minutes, done, part }) => ({
+        kind: draft ? 'Study' : reviseKind(part),
         title: label(t),
         pages: t.starter ? '' : draft ? (draft.through >= draft.from ? pageRange(draft.from, draft.through) : '') : pageRange(t.start, t.end),
         length: minutes ? clock(minutes) : '',
@@ -162,7 +162,6 @@ export function Week({
                     const now = iso === day;
                     const topic = reading?.topic;
                     const read = reading && !entry?.quick ? span(reading) : undefined;
-                    const pin = iso >= day ? shown.planned[iso] : undefined; // that day names the chapter
                     const also = (iso < day || plan.revise > 0) && revising;
                     // What the card does not name: sittings after the first chapter and the first revision.
                     const extra = plan.slots.length - 1 - (also ? 1 : 0);
@@ -172,38 +171,16 @@ export function Week({
                         ...more.map((x) => brief(x.topic)),
                         ...revisions.slice(1).map((r) => 'revise ' + brief(r)),
                     ].join(', ');
-                    // The chapter the card before names: the card says only what is new, its pages and the chapter to revise.
+                    // The chapter goes on from the day before.
                     const goesOn = !!read && days[i - 1]?.reading?.topic.id === topic?.id;
                     const block = topic && (
                         <>
                             <Cover subject={topic.subject} />
                             <span className="planText">
-                                {goesOn ? (
-                                    <>
-                                        <strong>
-                                            <span className="unseen">{brief(topic)}, pages </span>
-                                            {read!.text}
-                                        </strong>
-                                        <small>
-                                            {also ? (
-                                                <>
-                                                    <span className="unseen">Revise </span>
-                                                    {revisions[0] ? brief(revisions[0]) : short(also)}
-                                                </>
-                                            ) : (
-                                                names[topic.subject]
-                                            )}
-                                        </small>
-                                    </>
-                                ) : (
-                                    <>
-                                        <strong>{brief(topic)}</strong>
-                                        <small>
-                                            {names[topic.subject]}
-                                            {also && ' · ' + (pin?.subject === also ? brief(pin) : short(also))}
-                                        </small>
-                                    </>
-                                )}
+                                <strong>{brief(topic)}</strong>
+                                <small>
+                                    {also ? 'Revise ' + (revisions[0] ? brief(revisions[0]) : short(also)) : names[topic.subject]}
+                                </small>
                             </span>
                             {extra > 0 && (
                                 <span className="planMore" title={rest}>
@@ -213,12 +190,11 @@ export function Week({
                             )}
                             {read && (
                                 <>
-                                    {!goesOn && (
-                                        <span className="planPages">
-                                            <span className="unseen">Pages </span>
-                                            {read.text}
-                                        </span>
-                                    )}
+                                    <span className="planPages">
+                                        <span aria-hidden="true">p. </span>
+                                        <span className="unseen">Pages </span>
+                                        {read.text}
+                                    </span>
                                     <span className="planLine" aria-hidden="true">
                                         <i style={{ left: read.left + '%', width: read.width + '%' }} />
                                     </span>

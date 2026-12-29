@@ -6,6 +6,14 @@
     font-weight: 400 700;
     font-display: swap;
 }
+/* Letters such as those in Vaiśeṣika. Fetched only when a page has one. */
+@font-face {
+    font-family: Figtree;
+    src: url('./fonts/figtree-ext.woff2') format('woff2');
+    font-weight: 400 700;
+    font-display: swap;
+    unicode-range: U+0100-02BA, U+1E00-1E9F;
+}
 @media (max-width: 899px) {
     :root {
         /* Every size is in rem, so this takes the inner screens down together. Fields stay above 16px,

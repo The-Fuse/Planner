@@ -131,8 +131,10 @@
     line-height: 1.22;
 }
 .schedule .planText small {
-    display: block;
+    display: -webkit-box;
     overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
     font-size: 0.8125rem;
     line-height: 1.4;
 }

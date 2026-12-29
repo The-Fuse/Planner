@@ -28,7 +28,7 @@ import {
     names,
     pages,
     clock,
-    finishDates,
+    bookDates,
     pickQuick,
     reviseMinutes,
     revisionQueue,
@@ -128,7 +128,7 @@ export function Subjects({
     editGeo: () => void;
     today: { due: number; test: boolean };
 }) {
-    const ends = useMemo(() => finishDates(s, day, today), [s, day, today.due, today.test]);
+    const { ends, days } = useMemo(() => bookDates(s, day, today), [s, day, today.due, today.test]);
     const actions = { ...given, start: given.start ?? given.choose };
     const [subject, setSubject] = useState<Subject>();
     const [view, setView] = useState<'home' | 'chapters' | 'notes'>('home');
@@ -292,15 +292,31 @@ export function Subjects({
                 )}
             </div>
         );
+    const next = subject && decide(s, day, subject, actions);
     if (subject)
         return (
             <div className="subjects within">
                 {view === 'chapters' && !wide ? (
                     <Chapters
+                        {...{ s, day, subject, days }}
                         rows={held(s, subject, day)}
-                        back={() => back(() => setView('home'))}
+                        current={next?.where ?? next?.reads}
+                        place={
+                            <Place
+                                subject={subject}
+                                small={progressLine(s, subject, ends[subject])}
+                                title={names[subject]}
+                                back={() => back(() => setView('home'))}
+                                backTo={'Back to ' + names[subject]}
+                                search={() => setSearching(true)}
+                            />
+                        }
                         pick={(t) => into(() => setTopic(t))}
-                        search={() => setSearching(true)}
+                        action={
+                            next?.run && next.action
+                                ? { label: next.action + (next.reads ? ' reading' : ''), run: next.run }
+                                : undefined
+                        }
                     />
                 ) : view === 'notes' && !wide ? (
                     <Notes s={s} day={day} subject={subject} back={() => back(() => setView('home'))} />
@@ -355,8 +371,8 @@ function Place({
     title: string;
     back: () => void;
     backTo: string;
-    search?: () => void; // wide screens have room for it
-    more: () => void;
+    search?: () => void; // on a phone, only where there is no menu
+    more?: () => void;
 }) {
     const [passed, setPassed] = useState(false);
     const place = useRef<HTMLDivElement>(null);
@@ -375,13 +391,19 @@ function Place({
                 </button>
                 <strong aria-hidden="true">{title}</strong>
                 {search && (
-                    <button className="icon wide" aria-label="Search chapters and notes" onClick={search}>
+                    <button
+                        className={'icon' + (more ? ' wide' : '')}
+                        aria-label="Search chapters and notes"
+                        onClick={search}
+                    >
                         <Glyph name="search" />
                     </button>
                 )}
-                <button className="icon" aria-label="More" onClick={more}>
-                    <Glyph name="more" />
-                </button>
+                {more && (
+                    <button className="icon" aria-label="More" onClick={more}>
+                        <Glyph name="more" />
+                    </button>
+                )}
             </div>
             <div className="place" ref={place}>
                 <Cover subject={subject} />
@@ -394,7 +416,77 @@ function Place({
     );
 }
 
-type Next = { title: string; where?: Topic; why: string; action?: string; run?: () => void };
+// `where` is a chapter to revise, `reads` one to read.
+type Next = { title: string; where?: Topic; reads?: Topic; why: string; action?: string; run?: () => void };
+// The app decides: finish what was left, then what is fading, then the next chapter.
+function decide(
+    s: State,
+    day: string,
+    subject: Subject,
+    { start, revise, resume }: Pick<Required<Actions>, 'start' | 'revise' | 'resume'>,
+): Next | undefined {
+    const rows = held(s, subject, day);
+    const revising = s.revise.includes(subject);
+    const left = s.reviewDrafts.find((d) => d.topic.subject === subject);
+    if (left)
+        return {
+            title: brief(left.topic),
+            where: left.topic,
+            why: 'You left this halfway.',
+            action: 'Continue',
+            run: () => resume(left),
+        };
+    const fading = rows
+        .filter((h) => h.grip === 'fading')
+        .sort((a, b) => a.due!.localeCompare(b.due!))[0];
+    if (fading)
+        return {
+            title: brief(fading.topic),
+            where: fading.topic,
+            why: fading.missed ? 'You missed some of this last time.' : 'You’re starting to forget this one.',
+            action: 'Revise · ' + reviseTime(fading.topic),
+            run: () => revise(fading.topic),
+        };
+    const unread = rows.some((h) => position(s, h.topic) <= h.topic.end);
+    const reading = s.drafts.some((d) => d.topic.subject === subject);
+    if (revising && rows.some((h) => h.grip === 'new')) {
+        // The chapter Today would revise next in this book.
+        const t = revisionQueue(s, day).find((x) => x.subject === subject) ?? pickQuick(s, subject, day);
+        return {
+            title: brief(t),
+            where: t,
+            why: 'You haven’t revised this one yet.',
+            action: 'Revise · ' + reviseTime(t),
+            run: () => revise(t),
+        };
+    }
+    if (!revising && (unread || reading)) {
+        // The chapter Today would offer for this book, so both screens agree on what comes next.
+        const t = suggest({ ...s, rotation: [subject], turn: 0 });
+        const at = position(s, t);
+        const begun = s.drafts.some((d) => d.topic.id === t.id);
+        return {
+            title: brief(t),
+            reads: t,
+            why: t.starter
+                ? 'Next to study.'
+                : at > t.start && at <= t.end
+                  ? 'You’re on page ' + at + '.'
+                  : 'Next in the book, ' + pages(t) + '.',
+            action: begun || (at > t.start && at <= t.end) ? 'Continue' : 'Start',
+            run: () => start(t),
+        };
+    }
+    if (threeSteps(subject) && !revising) return;
+    const soon = rows.filter((h) => h.due).sort((a, b) => a.due!.localeCompare(b.due!))[0];
+    return {
+        title: 'All fresh',
+        why: soon ? `${brief(soon.topic)} comes back on ${format(parseISO(soon.due!), 'd MMM')}.` : '',
+    };
+}
+const progressLine = (s: State, subject: Subject, ends?: string) =>
+    `${charted(s, subject)} of ${chapters(book(s, subject).length)} ${s.revise.includes(subject) ? 'revised' : 'done'}` +
+    (ends ? ' · ends ' + endDate(ends) : '');
 function SubjectPage({
     s,
     day,
@@ -435,69 +527,10 @@ function SubjectPage({
     const count = (grip: Held['grip']) => rows.filter((h) => h.grip === grip).length;
     const notes = subjectNotes(s, subject).reduce((n, c) => n + c.notes.length, 0);
     const missed = mistakes(s, day, subject);
-    const done = charted(s, subject);
     const setRevise = (on: boolean) =>
         sync.update({ revise: on ? [...s.revise, subject] : s.revise.filter((x) => x !== subject) });
 
-    // The app decides: finish what was left, then what is fading, then the next chapter.
-    function decide(): Next | undefined {
-        const left = s.reviewDrafts.find((d) => d.topic.subject === subject);
-        if (left)
-            return {
-                title: brief(left.topic),
-                where: left.topic,
-                why: 'You left this halfway.',
-                action: 'Continue',
-                run: () => resume(left),
-            };
-        const fading = rows
-            .filter((h) => h.grip === 'fading')
-            .sort((a, b) => a.due!.localeCompare(b.due!))[0];
-        if (fading)
-            return {
-                title: brief(fading.topic),
-                where: fading.topic,
-                why: fading.missed ? 'You missed some of this last time.' : 'You’re starting to forget this one.',
-                action: 'Revise · ' + reviseTime(fading.topic),
-                run: () => revise(fading.topic),
-            };
-        const unread = rows.some((h) => position(s, h.topic) <= h.topic.end);
-        const reading = s.drafts.some((d) => d.topic.subject === subject);
-        if (revising && count('new')) {
-            // The chapter Today would revise next in this book.
-            const t = revisionQueue(s, day).find((x) => x.subject === subject) ?? pickQuick(s, subject, day);
-            return {
-                title: brief(t),
-                where: t,
-                why: 'You haven’t revised this one yet.',
-                action: 'Revise · ' + reviseTime(t),
-                run: () => revise(t),
-            };
-        }
-        if (!revising && (unread || reading)) {
-            // The chapter Today would offer for this book, so both screens agree on what comes next.
-            const t = suggest({ ...s, rotation: [subject], turn: 0 });
-            const at = position(s, t);
-            const begun = s.drafts.some((d) => d.topic.id === t.id);
-            return {
-                title: brief(t),
-                why: t.starter
-                    ? 'Next to study.'
-                    : at > t.start && at <= t.end
-                      ? 'You’re on page ' + at + '.'
-                      : 'Next in the book, ' + pages(t) + '.',
-                action: begun ? 'Continue' : 'Start',
-                run: () => start(t),
-            };
-        }
-        if (canRevise && !revising) return;
-        const soon = rows.filter((h) => h.due).sort((a, b) => a.due!.localeCompare(b.due!))[0];
-        return {
-            title: 'All fresh',
-            why: soon ? `${brief(soon.topic)} comes back on ${format(parseISO(soon.due!), 'd MMM')}.` : '',
-        };
-    }
-    const next = decide();
+    const next = decide(s, day, subject, { start, revise, resume });
     const row = (title: string, n: number, open: () => void) => (
         <button
             className="partRow"
@@ -513,7 +546,7 @@ function SubjectPage({
         <div className="subject">
             <Place
                 subject={subject}
-                small={`${done} of ${chapters(rows.length)} ${revising ? 'revised' : 'done'}${ends ? ' · ends ' + endDate(ends) : ''}`}
+                small={progressLine(s, subject, ends)}
                 title={names[subject]}
                 back={back}
                 backTo="All subjects"

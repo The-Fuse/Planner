@@ -8,7 +8,7 @@ import { exercise, started } from './exam';
 import { PlayCard } from './Lab';
 import { McqPage } from './McqPage';
 import { Week } from './Week';
-import { DayRow, DayTime, Pages, pageRange, pagesOf } from './DayTime';
+import { DayRow, DayTime, Pages, pageRange, pagesOf, reviseKind } from './DayTime';
 import { Change, keepPlanned } from './replan';
 import { CSSProperties, useEffect, useState } from 'react';
 import { addDays, format, parseISO, startOfWeek } from 'date-fns';
@@ -295,7 +295,7 @@ function Dashboard() {
                 rows.push({ kind: 'Study', title: label(t), pages: range, length: clock(read.minutes), subject: t.subject });
             } else if (rev && rev.next >= 0) {
                 const { topic: t } = rev;
-                rows.push({ kind: 'Revise', title: label(t), pages: t.starter ? '' : pageRange(t.start, t.end), length: clock(rev.minutes), subject: t.subject });
+                rows.push({ kind: reviseKind(rev.part), title: label(t), pages: t.starter ? '' : pageRange(t.start, t.end), length: clock(rev.minutes), subject: t.subject });
             }
         }
         if (a.plan.test) rows.push({ kind: 'Practice', title: 'Weekly test', length: clock(a.plan.test) });
@@ -389,7 +389,7 @@ function Dashboard() {
                     run: () => start(d.topic),
                 };
             }
-            const { topic: t, done, next, minutes } = rev!;
+            const { topic: t, done, next, minutes, part } = rev!;
             const steps = done.filter(Boolean).length;
             return {
                 key: 'revise' + i,
@@ -398,7 +398,7 @@ function Dashboard() {
                 open: next >= 0,
                 kind: 'Revise',
                 title: label(t),
-                about: coords(names[t.subject], pages(t)),
+                about: coords(names[t.subject], pages(t), part === 'pages' && 'read again today, recall tomorrow'),
                 length: steps && next >= 0 ? steps + ' of 4 done' : clock(minutes),
                 pages: !t.starter && pageRange(t.start, t.end),
                 action: steps ? 'Continue: ' + stepNames[next] : 'Start revision',

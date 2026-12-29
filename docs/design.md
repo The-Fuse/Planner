@@ -31,7 +31,7 @@ Replies appear as they are written. A list shows only finished items, two faint 
 
 Subjects is posters: every subject under its exam paper, all on one page, nothing below them. The count is what is done, and a green number is what to revise today. Inside a subject the bottom bar is hidden. The painting runs to the screen's edges; the card over its foot names one chapter, says why in one line and holds the only green button. Chapters, Notes and Mistakes are three plain rows below. The app chooses; the student does not compare.
 
-Chapters is a plain list in book order: number, name in regular weight, pages, and one small dot. Green is fresh, amber is fading, grey or nothing is new. The strip above says the same for the whole book at a glance.
+Chapters, on a phone, is the painting, the strip and plain rows in book order. A row has the name, one line under it (its days in the plan, its pages when it has none, the page reached, or the notes and mistakes it left) and how long it takes; a tick means done and amber means fading. Only the chapter to do now is bold, with a line for its pages, and the one green button stays at the thumb. The strip says the same for the whole book: green is fresh, amber fading, grey not done. On a wide screen the list beside the painting keeps number, name, pages and a dot.
 
 Notes are for reading, so they use a book face (`--read`) with a thin grey line beside each note, the same on the chapter page and the Notes page. They are shown exactly as saved: no labels, bullets or bold added. Recall sits at the top right and nothing else floats over the text. Mistakes never shows the earlier wrong choice.
 

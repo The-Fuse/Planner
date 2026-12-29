@@ -3,10 +3,11 @@ import { CSSProperties, useState } from 'react';
 import { Modal } from './Session';
 import { Cover } from './Cover';
 import { Glyph } from './Glyph';
-import { Draft, Subject, dayTimes, hours, shortTime } from './model';
+import { Draft, Part, Subject, dayTimes, hours, shortTime } from './model';
 
 // One thing in the day: what it is, a line about it, and how long it takes.
 export type DayRow = { kind: string; title: string; about?: string; pages?: string; length: string; subject?: Subject; done?: boolean; added?: boolean };
+export const reviseKind = (part?: Part) => (part === 'pages' ? 'Read again' : part === 'rest' ? 'Recall and answer' : 'Revise');
 const last = dayTimes.length - 1;
 export const pageRange = (from: number, to: number) => (from === to ? '' + from : from + '\u2060–\u2060' + to);
 export const pagesOf = (d: Draft) => (d.from === d.through ? 'page\u00a0' : 'pages\u00a0') + pageRange(d.from, d.through);

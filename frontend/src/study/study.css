@@ -6,7 +6,7 @@
 :root {
     color-scheme: light dark;
     /* Where every phone top bar starts: under the clock, with a little air. */
-    --bar-top: calc(4px + env(safe-area-inset-top));
+    --bar-top: calc(12px + env(safe-area-inset-top));
     --bg: #f4f6f3;
     --paper: #ffffff;
     --ink: #18211c;
