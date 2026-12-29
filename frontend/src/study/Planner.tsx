@@ -1,4 +1,4 @@
-import { sync, usePlan, Connection, Status } from './Connection';
+import { sync, usePlan, Connection } from './Connection';
 import { WeeklyTest } from './WeeklyTest';
 import { Mistakes } from './Mistakes';
 import { PassageContext } from './PassageContext';
@@ -459,9 +459,6 @@ function Dashboard() {
                             style={{ transform: `translateX(${nav.indexOf(page) * 100}%)` }}
                         />
                     </nav>
-                    <div className="row profile">
-                        <Status />
-                    </div>
                 </div>
             </header>
             <main

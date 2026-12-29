@@ -66,9 +66,10 @@ test('a second client receives progress and stale changes cannot overwrite it', 
     await b.flush();
     a.update({ weekday: 15 });
     await a.flush();
-    assert.equal(a.snapshot().status, 'conflict');
+    await a.flush();
+    assert.equal(a.snapshot().status, 'synced');
     assert.equal(db.state.weekend, 30);
-    assert.equal(db.state.weekday, 60);
+    assert.equal(db.state.weekday, 15);
 });
 test('offline writes are retried after a reload and cleared after acknowledgement', async () => {
     const a = new StudySync('/api/study');
@@ -121,8 +122,31 @@ test('identical writes from two tabs reconcile without replacing newer work', as
     await a.flush();
     b.update({ weekday: 30 });
     await b.flush();
-    assert.deepEqual(b.snapshot().differences, ['weekday']);
-    assert.equal(db.state.weekday, 45);
+    await b.flush();
+    assert.equal(db.state.weekday, 30); // the later word
+});
+test('notes from two devices are both kept, and a removed one stays removed', async () => {
+    const topic = { id: 'Polity/1/One', subject: 'Polity', chapter: '1. One', start: 1, end: 9, hardness: 1, starter: false };
+    const note = (text) => ({ topic, date: '2026-12-29', title: 'N', text });
+    const a = new StudySync('/api/study');
+    await a.refresh();
+    a.update({ notes: [note('old'), note('gone')] });
+    await a.flush();
+    const b = new StudySync('/api/study');
+    await b.refresh();
+    a.update({ notes: [note('from a'), note('old')] });
+    await a.flush();
+    online = false;
+    b.update({ notes: [note('from b'), note('old'), note('gone')], days: { '2026-12-30': 60 } });
+    await b.flush();
+    online = true;
+    const later = new StudySync('/api/study'); // the page was closed before it could save
+    await later.refresh();
+    await later.flush();
+    assert.deepEqual(db.state.notes.map((n) => n.text), ['from a', 'from b', 'old']);
+    assert.deepEqual(db.state.days, { '2026-12-30': 60 });
+    assert.equal(later.snapshot().status, 'synced');
+    assert.equal(cache.size, 0);
 });
 
 test('the next open starts on the last plan, which cannot be changed until the server answers', async () => {

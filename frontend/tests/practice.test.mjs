@@ -7,7 +7,7 @@ const { outputFiles } = await build({
  export * from './src/study/model';
  export * from './src/study/practice';
  export * from './src/study/exam';
- export {combineDrafts} from './src/study/sync';
+ export {combine} from './src/study/sync';
  `,
         resolveDir: process.cwd(),
     },
@@ -31,7 +31,7 @@ const {
     schema,
     examTopics,
     createDraft,
-    combineDrafts,
+    combine,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 const t = book(initial, 'Polity').find((x) => x.start === 131); // Parliamentary System
 const mcq = { question: 'Which?', options: ['A', 'B', 'C', 'D'], correct: 2, why: 'Reason' };
@@ -88,18 +88,23 @@ test('the week projects future pages around rest days without completing a task'
     assert.equal(s.journal.length, 0);
     assert.equal(s.turn, 0);
 });
-test('a safe timer merge keeps both drafts and refuses different answers', () => {
+test('combining two devices keeps both drafts, the longer timer and any text only one of them has', () => {
     const d = createDraft(initial, t, 90);
     const a = { ...initial, drafts: [{ ...d, seconds: [123, 0, 0] }] };
     const b = {
         ...initial,
         drafts: [{ ...d, seconds: [60, 40, 0] }, createDraft(initial, book(initial, 'History')[0], 90)],
     };
-    const result = combineDrafts(a, b);
+    const result = combine(initial, a, b);
     assert.equal(result.drafts.length, 2);
     assert.deepEqual(result.drafts[0].seconds, [123, 40, 0]);
     b.drafts[0].recall = 'New text';
-    assert.equal(combineDrafts(a, b), undefined);
+    a.drafts[0].answer = 'Written on the phone';
+    const both = combine({ ...initial, drafts: [d] }, a, b).drafts[0];
+    assert.equal(both.recall, 'New text');
+    assert.equal(both.answer, 'Written on the phone');
+    // Without the plan both started from, a text is still never emptied.
+    assert.equal(combine(undefined, a, b).drafts[0].answer, 'Written on the phone');
 });
 test('only validated priority lists can set a study focus', () => {
     const rows = [1, 2, 3].map((i) => ({ topic: 'Topic ' + i, reason: 'Foundation', cue: 'Why?' }));

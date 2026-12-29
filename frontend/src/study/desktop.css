@@ -62,7 +62,6 @@
     .topEdge {
         display: none;
     }
-    .profile,
     .offline {
         position: fixed;
         top: calc(var(--top) + 62px);
@@ -75,10 +74,6 @@
         background: var(--paper);
         box-shadow: var(--lift);
         transform: translateX(-50%);
-    }
-    .profile:empty,
-    .offline ~ .planner .profile {
-        display: none;
     }
     [role='status'] {
         bottom: 28px;
@@ -1020,11 +1015,10 @@
     dialog .focus {
         position: relative;
         isolation: isolate;
-        --half: 470px;
         --lid: max(28px, (100dvh - 940px) / 2); /* a tall screen shows more painting, not an emptier sheet */
         --head: calc(var(--lid) + 26px); /* more above the sheet than below it */
-        --edge: calc(50% - min(var(--half), 50% - var(--side)));
-        grid-template: calc(var(--head) + 72px) auto minmax(0, 1fr) auto var(--lid) / min(940px, 100%);
+        --edge: var(--side); /* as wide as Subjects */
+        grid-template: calc(var(--head) + 72px) auto minmax(0, 1fr) auto var(--lid) / 100%;
         justify-content: center;
         padding: 0 var(--side);
         overflow: clip;
@@ -1102,7 +1096,7 @@
         align-items: center;
         flex-wrap: nowrap;
         height: 72px;
-        max-width: calc(min(var(--half), 50vw - var(--side)) - 218px);
+        max-width: calc(50vw - var(--side) - 218px);
         overflow: hidden;
         font-size: 1rem;
         font-weight: 600;
@@ -1313,7 +1307,6 @@
 /* Room for two columns: the question and what helps on the left, the work on the right, one sheet. */
 @media (min-width: 1200px) {
     dialog .focus {
-        --half: 780px;
         grid-template-columns: minmax(380px, 5fr) minmax(0, 9fr);
         justify-content: stretch;
         padding: 0 var(--edge);
@@ -1505,7 +1498,6 @@
 /* A big monitor: the same sheet, larger with larger words, not a small one lost in the middle. */
 @media (min-width: 1700px) and (min-height: 960px) {
     dialog .focus {
-        --half: 880px;
         --lid: max(28px, (100dvh - 1130px) / 2);
     }
     dialog .sheetBody,

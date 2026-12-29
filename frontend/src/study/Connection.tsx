@@ -76,7 +76,7 @@ function Shape() {
     );
 }
 export function Connection({ children }: { children: ReactNode }) {
-    const { s, status, ready, copy, canMerge } = usePlan();
+    const { s, status, ready, copy } = usePlan();
     const [token, setToken] = useState('');
     const [attempted, setAttempted] = useState(false);
     useEffect(sync.connect, []);
@@ -134,24 +134,6 @@ export function Connection({ children }: { children: ReactNode }) {
                 </p>
                 <button className="primary">Unlock planner</button>
             </form>
-        ) : status === 'conflict' ? (
-            <>
-                <p>
-                    {canMerge
-                        ? 'Your planner is open somewhere else too, and both have changes.'
-                        : 'Your planner changed somewhere else, in the same place you were editing. Your version will be downloaded first.'}
-                </p>
-                {canMerge && (
-                    <>
-                        <button className="primary" onClick={sync.merge}>
-                            Keep both
-                        </button>
-                    </>
-                )}
-                <button className={canMerge ? 'link' : 'primary'} onClick={() => void sync.useServer()}>
-                    {canMerge ? 'Use the other version' : 'Load the latest'}
-                </button>
-            </>
         ) : status === 'invalid' || status === 'setup' ? (
             <>
                 <p>
@@ -186,11 +168,6 @@ export function Connection({ children }: { children: ReactNode }) {
         );
     return (
         <>
-            {status === 'offline' && (
-                <div className="offline" role="alert">
-                    Offline · Changes are waiting to sync. <button onClick={retry}>Retry</button>
-                </div>
-            )}
             {children}
             {content && <Modal title="Resume sync">{content}</Modal>}
         </>

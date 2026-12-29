@@ -427,9 +427,6 @@ nav button[aria-current] {
 nav button:not([aria-current]) .glyphDot {
     fill: currentColor;
 }
-.profile {
-    gap: 4px;
-}
 .sync {
     display: inline-flex;
     align-items: center;

@@ -1,7 +1,7 @@
 import { State, initial, key, schema } from './model';
 
-type Status = 'loading' | 'synced' | 'saving' | 'offline' | 'conflict' | 'locked' | 'invalid' | 'setup';
-type Snapshot = { s: State; status: Status; ready: boolean; copy?: boolean; differences?: string[]; canMerge?: boolean };
+type Status = 'loading' | 'synced' | 'saving' | 'offline' | 'locked' | 'invalid' | 'setup';
+type Snapshot = { s: State; status: Status; ready: boolean; copy?: boolean };
 type Pending = { state: State; revision: number; mutation: string };
 const authKey = 'planner-access';
 const pendingKey = 'planner-unsent-v1';
@@ -13,12 +13,13 @@ const get = (k: string) => {
         return null;
     }
 };
-function put(k: string, value: string | null) {
+function put(k: string, value: string | null): boolean {
     try {
         if (value === null) localStorage.removeItem(k);
         else localStorage.setItem(k, value);
+        return true;
     } catch {
-        /* still save to server */
+        return false; // still save to server
     }
 }
 // The plan as this device last had it, so the next open starts on it while the server is asked. It is only shown:
@@ -56,49 +57,88 @@ export function download(s: State) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-// Combining timers must never replace written answers, page ranges or marks.
-export function combineDrafts(server: State, local: State): State | undefined {
-    const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-    for (const k of Object.keys(local) as (keyof State)[]) {
-        if (k !== 'selected' && k !== 'drafts' && !equal(local[k], server[k])) return;
-    }
-    const drafts = server.drafts.slice();
-    for (const draft of local.drafts) {
-        const index = drafts.findIndex((d) => d.topic.id === draft.topic.id);
-        if (index === -1) {
-            drafts.push(draft);
+// Two devices changed the plan. `base` is the plan both started from: what only one of them changed is kept from
+// that one, item by item and field by field. Where both changed the same field, the device saving now has the later
+// word, except that it never empties a text and a timer never runs back.
+const idOf: { [K in keyof State]?: (x: never) => string } = {
+    drafts: (x: State['drafts'][number]) => x.topic.id,
+    reviewDrafts: (x: State['reviewDrafts'][number]) => x.key,
+    cards: (x: State['cards'][number]) => x.id,
+    passages: (x: State['passages'][number]) => x.id,
+    assessments: (x: State['assessments'][number]) => x.started + x.items[0].question,
+    journal: (x: State['journal'][number]) => JSON.stringify(x),
+    notes: (x: State['notes'][number]) => JSON.stringify(x),
+};
+type Items = Map<string, unknown>;
+type Fields = Record<string, unknown>;
+export function combine(base: State | undefined, theirs: State, mine: State): State {
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const blend = (was: unknown, a: unknown, b: unknown): unknown => {
+        if (same(b, was)) return a;
+        if (same(a, was)) return b;
+        if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(b)) return b;
+        const [old, x, y] = [(was ?? {}) as Fields, a as Fields, b as Fields];
+        const out: Fields = { ...x, ...y };
+        for (const f of Object.keys(x)) {
+            if (f === 'seconds') out[f] = (y[f] as number[]).map((n, i) => Math.max(n, (x[f] as number[])[i]));
+            else if (same(y[f], old[f]) || (y[f] === '' && x[f])) out[f] = x[f];
+        }
+        return out;
+    };
+    const items = (value: unknown, id?: (x: never) => string): Items => {
+        if (!id) return new Map(Object.entries((value ?? {}) as object));
+        const found: Items = new Map();
+        for (const x of (value ?? []) as never[]) {
+            let k = id(x);
+            while (found.has(k)) k += '+'; // the same thing done twice counts twice
+            found.set(k, x);
+        }
+        return found;
+    };
+    const join = (was: Items, a: Items, b: Items) => {
+        const kept: [string, unknown][] = [];
+        for (const [k, x] of b) {
+            if (a.has(k)) kept.push([k, blend(was.get(k), a.get(k), x)]);
+            else if (!was.has(k) || !same(x, was.get(k))) kept.push([k, x]); // not one they removed
+        }
+        // What they added goes where they put it: before everything known, or after.
+        const first: [string, unknown][] = [];
+        const last: [string, unknown][] = [];
+        let known = false;
+        for (const [k, x] of a) {
+            if (b.has(k)) known = true;
+            else if (!was.has(k) || !same(x, was.get(k))) (known ? last : first).push([k, x]);
+        }
+        return known ? [...first, ...kept, ...last] : [...kept, ...first];
+    };
+    const out: Record<string, unknown> = { ...mine };
+    for (const k of Object.keys(mine) as (keyof State)[]) {
+        const [was, a, b] = [base?.[k], theirs[k], mine[k]];
+        if (same(a, b) || (base && same(a, was))) continue;
+        if (base && same(b, was)) {
+            out[k] = a;
             continue;
         }
-        const other = drafts[index];
-        const content = ({ seconds, step, ...details }: typeof draft) => details;
-        if (!equal(content(draft), content(other))) return;
-        drafts[index] = {
-            ...other,
-            step: Math.max(other.step, draft.step),
-            seconds: draft.seconds.map((n, i) => Math.max(n, other.seconds[i])) as typeof draft.seconds,
-        };
+        const id = idOf[k];
+        const record = !!b && !Array.isArray(b) && typeof b === 'object' && k !== 'selected';
+        if (!id && !record) continue;
+        const all = join(items(was, id), items(a, id), items(b, id));
+        out[k] = id ? all.map(([, x]) => x).slice(0, k === 'assessments' ? 12 : undefined) : Object.fromEntries(all);
     }
-    return { ...server, drafts, selected: local.selected ?? server.selected };
+    const checked = schema.safeParse(out);
+    return checked.success ? checked.data : mine;
 }
 // The server the plan was last read from, and whether it can ask ChatGPT with its own API key.
 export const server = { tutor: false, url: '', key: '' };
 
 export class StudySync {
-    private combined?: { state: State; revision: number; pending: Pending };
-    merge = () => {
-        const combined = this.combined;
-        if (!combined || this.pending !== combined.pending) return;
-        this.revision = combined.revision;
-        this.combined = undefined;
-        this.notify({ status: 'saving', canMerge: false });
-        this.update(combined.state, 0);
-    };
     private view: Snapshot = { s: initial, status: 'loading', ready: false };
     private listeners = new Set<() => void>();
     private revision = -1;
     private writing = false;
     private reading = false;
     private pending?: Pending;
+    private base?: State; // the server's plan the edits here started from
     private timer?: ReturnType<typeof setTimeout>;
     private token = get(authKey) || '';
     private restored = false;
@@ -148,15 +188,19 @@ export class StudySync {
         return result;
     }
     private error(reason: unknown) {
+        if (reason === undefined) return;
         const status: Status =
-            reason === 'locked' || reason === 'conflict' || reason === 'invalid' || reason === 'setup'
+            reason === 'locked' || reason === 'invalid' || reason === 'setup'
                 ? reason
                 : 'offline';
         this.notify({ status });
     }
     private remember() {
         // Only unsent edits survive a reload. Never erase a different tab's pending change.
-        if (this.pending) put(pendingKey, JSON.stringify(this.pending));
+        if (!this.pending) return;
+        // With the plan it started from, so it can still be combined later. Without, if there is no room for both.
+        if (!put(pendingKey, JSON.stringify({ ...this.pending, base: this.base })))
+            put(pendingKey, JSON.stringify(this.pending));
     }
     private forget(id: string) {
         try {
@@ -174,7 +218,7 @@ export class StudySync {
             state,
         };
         this.remember();
-        const blocked = ['locked', 'conflict', 'setup', 'invalid'].includes(this.view.status);
+        const blocked = ['locked', 'setup', 'invalid'].includes(this.view.status);
         this.notify({ s: state, status: blocked ? this.view.status : 'saving' });
         if (blocked) return;
         clearTimeout(this.timer);
@@ -184,7 +228,7 @@ export class StudySync {
         if (
             !this.pending ||
             this.writing ||
-            ['conflict', 'locked', 'invalid', 'setup'].includes(this.view.status)
+            ['locked', 'invalid', 'setup'].includes(this.view.status)
         )
             return;
         clearTimeout(this.timer);
@@ -193,6 +237,7 @@ export class StudySync {
         try {
             const result = await this.request('', change);
             this.revision = result.revision;
+            this.base = change.state;
             if (this.token) put(authKey, this.token);
             if (this.migrating) {
                 put(key, null);
@@ -209,42 +254,36 @@ export class StudySync {
                 this.timer = setTimeout(this.flush, 100);
             }
         } catch (e) {
-            if (e === 'conflict') {
-                try {
-                    const latest = await this.request('');
-                    const server = schema.parse(latest.state);
-                    if (!this.pending) return;
-                    const local = schema.parse(this.pending.state);
-                    const differences = (Object.keys(local) as (keyof State)[]).filter(
-                        (k) => JSON.stringify(server[k]) !== JSON.stringify(local[k]),
-                    );
-                    if (!differences.length) {
-                        this.revision = latest.revision;
-                        this.forget(this.pending.mutation);
-                        this.pending = undefined;
-                        this.notify({ status: 'synced', s: server, differences: undefined });
-                        return;
-                    }
-                    const combined = combineDrafts(server, local);
-                    this.combined = combined
-                        ? { state: combined, revision: latest.revision, pending: this.pending }
-                        : undefined;
-                    this.notify({ status: 'conflict', differences, canMerge: !!combined });
-                    return;
-                } catch {
-                    /* Keep pending edits until both copies can be checked. */
-                }
-            }
-            this.error(e);
+            this.error(e === 'conflict' ? await this.rejoin() : e);
         } finally {
             this.writing = false;
         }
     };
+    // Another device saved first: take its plan in and send both together. Returns what went wrong, if anything.
+    private async rejoin() {
+        try {
+            const latest = await this.request('');
+            const theirs = latest.state === null ? initial : schema.safeParse(latest.state).data;
+            if (!theirs) return 'invalid';
+            if (!this.pending) return;
+            const state = combine(this.base, theirs, this.pending.state);
+            const sent = this.pending.mutation;
+            this.revision = latest.revision;
+            this.base = theirs;
+            this.pending = undefined;
+            if (JSON.stringify(state) === JSON.stringify(theirs)) {
+                this.forget(sent);
+                this.notify({ s: theirs, status: 'synced' });
+            } else this.update(state, 100);
+        } catch (e) {
+            return e;
+        }
+    }
     refresh = async () => {
         if (
             this.reading ||
             this.writing ||
-            ['conflict', 'locked', 'invalid', 'setup'].includes(this.view.status)
+            ['locked', 'invalid', 'setup'].includes(this.view.status)
         )
             return;
         if (this.pending) return this.flush();
@@ -272,6 +311,7 @@ export class StudySync {
                     : schema.safeParse(result.state).data;
             if (!parsed) throw 'invalid';
             this.revision = result.revision;
+            this.base = parsed;
             this.notify({ s: parsed, ready: true, copy: false, status: 'synced' });
             if (!this.restored) {
                 this.restored = true;
@@ -279,6 +319,7 @@ export class StudySync {
                 if (unsent) {
                     const raw = JSON.parse(unsent);
                     const state = schema.parse(raw.state);
+                    if (raw.revision !== result.revision) this.base = schema.safeParse(raw.base).data;
                     this.pending = { state, revision: raw.revision, mutation: raw.mutation };
                     this.notify({ s: state, status: 'saving' });
                     return this.flush();
@@ -300,18 +341,6 @@ export class StudySync {
     retry = (token?: string) => {
         if (token !== undefined) this.token = token.trim();
         this.notify({ status: this.pending ? 'saving' : 'loading' });
-        return this.refresh();
-    };
-    useServer = () => {
-        if (this.pending) {
-            download(this.pending.state);
-            this.forget(this.pending.mutation);
-        }
-        this.pending = undefined;
-        this.revision = -1;
-        this.editing = false;
-        this.migrating = false;
-        this.notify({ status: 'loading', ready: false, copy: false });
         return this.refresh();
     };
     connect = () => {
