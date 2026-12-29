@@ -58,6 +58,7 @@ import { Cover, rememberPlace } from './Cover';
 import './study.css';
 import './today.css';
 import './desktop.css';
+import './phone.css';
 
 const nav = ['Today', 'Plan', 'Subjects'] as const;
 type Page = (typeof nav)[number];
