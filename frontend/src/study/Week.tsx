@@ -3,11 +3,11 @@
 import './plan.css';
 import { CSSProperties, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
-import { PlannedDay, State, Subject, Update, brief, clock, hours, label, pages, budget, names, projectWeek, span, studied, tone } from './model';
+import { PlannedDay, State, Subject, Update, brief, clock, hours, label, budget, names, projectWeek, span, studied, tone } from './model';
 import { Glyph } from './Glyph';
 import { Cover } from './Cover';
 import { Adjust } from './Adjust';
-import { DayRow, DayRows, pagesOf } from './DayTime';
+import { DayRow, DayRows, pageRange } from './DayTime';
 import { Modal } from './Session';
 import { Change, dayName, describe, weakChapter } from './replan';
 
@@ -39,7 +39,7 @@ function DaySheet({
     const rows: DayRow[] = sittings.map(({ topic: t, draft, minutes, done }) => ({
         kind: draft ? 'Study' : 'Revise',
         title: label(t),
-        about: t.starter ? '' : draft ? (draft.through >= draft.from ? pagesOf(draft) : '') : pages(t),
+        pages: t.starter ? '' : draft ? (draft.through >= draft.from ? pageRange(draft.from, draft.through) : '') : pageRange(t.start, t.end),
         length: minutes ? clock(minutes) : '',
         subject: t.subject,
         done,
@@ -172,7 +172,7 @@ export function Week({
                         ...more.map((x) => brief(x.topic)),
                         ...revisions.slice(1).map((r) => 'revise ' + brief(r)),
                     ].join(', ');
-                    // The chapter the card before names: the card says what is new, its pages and what to revise.
+                    // The chapter the card before names: the card says only what is new, its pages and the chapter to revise.
                     const goesOn = !!read && days[i - 1]?.reading?.topic.id === topic?.id;
                     const block = topic && (
                         <>
@@ -181,13 +181,18 @@ export function Week({
                                 {goesOn ? (
                                     <>
                                         <strong>
-                                            <span className="unseen">{brief(topic)}, </span>
-                                            {read!.text.includes('–') ? 'Pages' : 'Page'} {read!.text}
+                                            <span className="unseen">{brief(topic)}, pages </span>
+                                            {read!.text}
                                         </strong>
                                         <small>
-                                            {also
-                                                ? 'Revise ' + (revisions[0] ? brief(revisions[0]) : short(also))
-                                                : names[topic.subject]}
+                                            {also ? (
+                                                <>
+                                                    <span className="unseen">Revise </span>
+                                                    {revisions[0] ? brief(revisions[0]) : short(also)}
+                                                </>
+                                            ) : (
+                                                names[topic.subject]
+                                            )}
                                         </small>
                                     </>
                                 ) : (

@@ -6,10 +6,20 @@ import { Glyph } from './Glyph';
 import { Draft, Subject, dayTimes, hours, shortTime } from './model';
 
 // One thing in the day: what it is, a line about it, and how long it takes.
-export type DayRow = { kind: string; title: string; about?: string; length: string; subject?: Subject; done?: boolean; added?: boolean };
+export type DayRow = { kind: string; title: string; about?: string; pages?: string; length: string; subject?: Subject; done?: boolean; added?: boolean };
 const last = dayTimes.length - 1;
-export const pagesOf = (d: Draft) =>
-    d.from === d.through ? 'page\u00a0' + d.from : 'pages\u00a0' + d.from + '\u2060–\u2060' + d.through;
+export const pageRange = (from: number, to: number) => (from === to ? '' + from : from + '\u2060–\u2060' + to);
+export const pagesOf = (d: Draft) => (d.from === d.through ? 'page\u00a0' : 'pages\u00a0') + pageRange(d.from, d.through);
+
+// Page numbers at the end of a row. The word is only read aloud, or it would repeat on every row.
+export const Pages = ({ range }: { range?: string | false }) =>
+    range ? (
+        <>
+            {' · '}
+            <span className="unseen">pages </span>
+            {range}
+        </>
+    ) : null;
 
 export function DayRows({ rows }: { rows: DayRow[] }) {
     return (
@@ -28,6 +38,7 @@ export function DayRows({ rows }: { rows: DayRow[] }) {
                         <small>
                             <span>{r.kind}</span>
                             {r.about && ' · ' + r.about}
+                            <Pages range={r.pages} />
                         </small>
                     </div>
                     <span className="dayRowTime">

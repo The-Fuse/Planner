@@ -8,7 +8,7 @@ import { exercise, started } from './exam';
 import { PlayCard } from './Lab';
 import { McqPage } from './McqPage';
 import { Week } from './Week';
-import { DayRow, DayTime, pagesOf } from './DayTime';
+import { DayRow, DayTime, Pages, pageRange, pagesOf } from './DayTime';
 import { Change, keepPlanned } from './replan';
 import { CSSProperties, useEffect, useState } from 'react';
 import { addDays, format, parseISO, startOfWeek } from 'date-fns';
@@ -289,12 +289,12 @@ function Dashboard() {
                 : [];
         for (const { read, rev } of inOrder(a)) {
             if (read && !read.entry) {
-                const { topic: t } = read.draft;
-                const about = pageCount(read.draft) && pagesOf(read.draft);
-                rows.push({ kind: 'Study', title: label(t), about: about || '', length: clock(read.minutes), subject: t.subject });
+                const { topic: t, from, through } = read.draft;
+                const range = pageCount(read.draft) ? pageRange(from, through) : '';
+                rows.push({ kind: 'Study', title: label(t), pages: range, length: clock(read.minutes), subject: t.subject });
             } else if (rev && rev.next >= 0) {
                 const { topic: t } = rev;
-                rows.push({ kind: 'Revise', title: label(t), about: pages(t), length: clock(rev.minutes), subject: t.subject });
+                rows.push({ kind: 'Revise', title: label(t), pages: t.starter ? '' : pageRange(t.start, t.end), length: clock(rev.minutes), subject: t.subject });
             }
         }
         if (a.plan.test) rows.push({ kind: 'Practice', title: 'Weekly test', length: clock(a.plan.test) });
@@ -378,7 +378,7 @@ function Dashboard() {
                     title: label(d.topic),
                     about: coords(names[d.topic.subject], span(d)),
                     length: clock(minutes),
-                    pages: pagesToday && 'Pages\u00a0' + pagesToday.text.replace('–', '\u2060–\u2060'),
+                    pages: pagesToday && pagesToday.text.replace('–', '\u2060–\u2060'),
                     action:
                         begun && started(begun)
                             ? resumePoint(begun, minutes).step
@@ -399,7 +399,7 @@ function Dashboard() {
                 title: label(t),
                 about: coords(names[t.subject], pages(t)),
                 length: steps && next >= 0 ? steps + ' of 4 done' : clock(minutes),
-                pages: !t.starter && (t.start === t.end ? 'Page\u00a0' + t.start : 'Pages\u00a0' + t.start + '\u2060–\u2060' + t.end),
+                pages: !t.starter && pageRange(t.start, t.end),
                 action: steps ? 'Continue: ' + stepNames[next] : 'Start revision',
                 run: () => revise(Math.max(0, next), t),
                 rev,
@@ -568,7 +568,8 @@ function Dashboard() {
                                         <span className="posterText">
                                             <strong>{t.title}</strong>
                                             <small>
-                                                {t.done ? t.kind : coords(t.key === lead && 'Now', t.length, t.key !== lead && 'pages' in t && t.pages)}
+                                                {t.done ? t.kind : coords(t.key === lead && 'Now', t.length)}
+                                                {!t.done && t.key !== lead && 'pages' in t && <Pages range={t.pages} />}
                                             </small>
                                         </span>
                                     </button>
@@ -606,7 +607,10 @@ function Dashboard() {
                                                             </button>
                                                         )}
                                                     </h3>
-                                                    <small>{t.done ? t.kind : coords(t.kind, t.length, 'pages' in t && t.pages)}</small>
+                                                    <small>
+                                                        {t.done ? t.kind : coords(t.kind, t.length)}
+                                                        {!t.done && 'pages' in t && <Pages range={t.pages} />}
+                                                    </small>
                                                     {t.key === swapKey && swap}
                                                 </span>
                                                 {t.done ? (
