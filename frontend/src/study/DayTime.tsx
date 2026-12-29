@@ -3,11 +3,42 @@ import { CSSProperties, useState } from 'react';
 import { Modal } from './Session';
 import { Cover } from './Cover';
 import { Glyph } from './Glyph';
-import { Subject, dayTimes, hours, shortTime } from './model';
+import { Draft, Subject, dayTimes, hours, shortTime } from './model';
 
 // One thing in the day: what it is, a line about it, and how long it takes.
-export type DayRow = { kind: string; title: string; about?: string; length: string; subject?: Subject };
+export type DayRow = { kind: string; title: string; about?: string; length: string; subject?: Subject; done?: boolean; added?: boolean };
 const last = dayTimes.length - 1;
+export const pagesOf = (d: Draft) =>
+    d.from === d.through ? 'page\u00a0' + d.from : 'pages\u00a0' + d.from + '\u2060–\u2060' + d.through;
+
+export function DayRows({ rows }: { rows: DayRow[] }) {
+    return (
+        <ol className="dayRows" tabIndex={0} aria-label="What the day holds">
+            {rows.map((r, i) => (
+                <li key={i} className={r.done ? 'done' : undefined}>
+                    {r.subject ? (
+                        <Cover subject={r.subject} />
+                    ) : (
+                        <span className="cover">
+                            <Glyph name="rate" />
+                        </span>
+                    )}
+                    <div>
+                        <b>{r.title}</b>
+                        <small>
+                            <span>{r.kind}</span>
+                            {r.about && ' · ' + r.about}
+                        </small>
+                    </div>
+                    <span className="dayRowTime">
+                        {r.done ? <Glyph name="done" label="Done" /> : r.length}
+                        {r.added && <small>Added</small>}
+                    </span>
+                </li>
+            ))}
+        </ol>
+    );
+}
 
 export function DayTime({
     title,
@@ -65,30 +96,7 @@ export function DayTime({
                         )}
                     </div>
                 </div>
-                <ol tabIndex={0} aria-label="What fits">
-                    {rows.map((r, i) => (
-                        <li key={i}>
-                            {r.subject ? (
-                                <Cover subject={r.subject} />
-                            ) : (
-                                <span className="cover">
-                                    <Glyph name="rate" />
-                                </span>
-                            )}
-                            <div>
-                                <b>{r.title}</b>
-                                <small>
-                                    <span>{r.kind}</span>
-                                    {r.about && ' · ' + r.about}
-                                </small>
-                            </div>
-                            <span className="dayRowTime">
-                                {r.length}
-                                {r.added && <small>Added</small>}
-                            </span>
-                        </li>
-                    ))}
-                </ol>
+                <DayRows rows={rows} />
                 <div className="dayTimeEnd">
                     {minutes > 0 && (
                         <button className="secondary" onClick={() => save(0)}>

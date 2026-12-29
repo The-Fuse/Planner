@@ -1,5 +1,5 @@
 // Every subject is a poster under its exam paper. Inside one: the next step, then its chapters, notes and mistakes.
-import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { sync } from './Connection';
 import { Cover } from './Cover';
@@ -28,6 +28,7 @@ import {
     names,
     pages,
     clock,
+    finishDates,
     pickQuick,
     reviseMinutes,
     revisionQueue,
@@ -58,7 +59,21 @@ type Panel = Door | 'Chapter';
 // Left to right. Chapters keeps the far right, with the chapter opened from it beside it.
 const places: Panel[] = ['Notes', 'Mistakes', 'Chapter', 'Chapters'];
 
-function Poster({ s, subject, day, open }: { s: State; subject: Subject; day: string; open: () => void }) {
+// The day a book is due to end, as the calendar has it.
+const endDate = (iso: string, short = false) => format(parseISO(iso), short ? 'd MMM' : 'd MMMM');
+function Poster({
+    s,
+    subject,
+    day,
+    ends,
+    open,
+}: {
+    s: State;
+    subject: Subject;
+    day: string;
+    ends?: string;
+    open: () => void;
+}) {
     const done = charted(s, subject);
     const total = book(s, subject).length;
     const word = s.revise.includes(subject) ? 'revised' : 'studied';
@@ -68,6 +83,7 @@ function Poster({ s, subject, day, open }: { s: State; subject: Subject; day: st
             className="poster"
             aria-label={
                 `${names[subject]}, ${done} of ${chapters(total)} ${word}` +
+                (ends ? `, ends ${endDate(ends)}` : '') +
                 (fading ? `, ${fading} to revise today` : '')
             }
             onClick={open}
@@ -87,6 +103,7 @@ function Poster({ s, subject, day, open }: { s: State; subject: Subject; day: st
                 <small>
                     {done} / {total}
                 </small>
+                {ends && <small>Ends {endDate(ends, true)}</small>}
             </span>
             <i className="posterLine">
                 <i style={{ width: (done / total) * 100 + '%' }} />
@@ -101,6 +118,7 @@ export function Subjects({
     searching,
     setSearching,
     editGeo,
+    today,
     ...given
 }: Actions & {
     s: State;
@@ -108,7 +126,9 @@ export function Subjects({
     searching: boolean;
     setSearching: (on: boolean) => void;
     editGeo: () => void;
+    today: { due: number; test: boolean };
 }) {
+    const ends = useMemo(() => finishDates(s, day, today), [s, day, today.due, today.test]);
     const actions = { ...given, start: given.start ?? given.choose };
     const [subject, setSubject] = useState<Subject>();
     const [view, setView] = useState<'home' | 'chapters' | 'notes'>('home');
@@ -174,6 +194,7 @@ export function Subjects({
                                 s={s}
                                 subject={x}
                                 day={day}
+                                ends={ends[x]}
                                 open={() =>
                                     into(() => {
                                         endSearch();
@@ -289,6 +310,7 @@ export function Subjects({
                         s={s}
                         day={day}
                         subject={subject}
+                        ends={ends[subject]}
                         back={() => back(() => setSubject(undefined))}
                         show={(x) => into(() => setView(x))}
                         {...{ panels: open, setPanels: setOpen, picked, pick }}
@@ -377,6 +399,7 @@ function SubjectPage({
     s,
     day,
     subject,
+    ends,
     back,
     show,
     panels,
@@ -394,6 +417,7 @@ function SubjectPage({
     s: State;
     day: string;
     subject: Subject;
+    ends?: string;
     back: () => void;
     show: (view: 'chapters' | 'notes') => void;
     panels: Panel[];
@@ -489,7 +513,7 @@ function SubjectPage({
         <div className="subject">
             <Place
                 subject={subject}
-                small={`${done} of ${chapters(rows.length)} ${revising ? 'revised' : 'done'}`}
+                small={`${done} of ${chapters(rows.length)} ${revising ? 'revised' : 'done'}${ends ? ' · ends ' + endDate(ends) : ''}`}
                 title={names[subject]}
                 back={back}
                 backTo="All subjects"

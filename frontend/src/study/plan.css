@@ -136,6 +136,13 @@
     font-size: 0.8125rem;
     line-height: 1.4;
 }
+/* A chapter that goes on from the day before stands back, so each new chapter shows. */
+.schedule .goesOn .planText strong {
+    font-weight: 500;
+}
+.schedule .goesOn .planBlock .cover {
+    opacity: 0.45;
+}
 /* How many more things a longer day has, in one corner on every card */
 .schedule .planMore {
     position: absolute;

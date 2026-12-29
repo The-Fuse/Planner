@@ -24,6 +24,7 @@ const {
     shortTime,
     projectWeek,
     agenda,
+    finishDates,
     revision,
     reviseMinutes,
     createDraft,
@@ -310,4 +311,28 @@ test('a set week keeps Saturdays for Geography and reads one philosophy book at 
     const { week, ...old } = initial;
     assert.deepEqual(schema.parse(old), initial);
     assert.ok(!schema.safeParse({ ...initial, week: { 7: 'Geography' } }).success);
+});
+
+test('a day lists its sittings in order, with what each one takes', () => {
+    const s = { ...initial, weekday: 300, weekend: 300 };
+    for (const d of projectWeek(s, dayOne, 0)) {
+        assert.deepEqual(d.sittings.map((x) => (x.draft ? 'study' : 'revise')), d.plan.slots.map((x) => x.kind));
+        assert.deepEqual(d.sittings.map((x) => x.minutes), d.plan.slots.map((x) => x.minutes));
+    }
+    const read = { ...s, ...finish(s, createDraft(s, book(s, 'Western Philosophy')[0], 60), dayOne, 'good', 'Why?') };
+    assert.equal(projectWeek(read, dayOne, 0)[0].sittings[0].done, true);
+    const [past] = projectWeek(read, '2026-12-29', -1).filter((d) => d.iso === dayOne);
+    assert.deepEqual(past.sittings.map((x) => [x.topic.id, x.done]), [[book(s, 'Western Philosophy')[0].id, true]]);
+});
+test('each book being studied has the day it ends', () => {
+    const s = { ...initial, weekday: 120, weekend: 300, rotation: ['Western Philosophy', 'Indian Philosophy'], week: { 6: 'Geography' } };
+    const ends = finishDates(s, dayOne);
+    assert.ok(ends['Western Philosophy'] < ends['Indian Philosophy'] && ends.Polity < ends.Economy);
+    assert.equal(ends.Ethics, undefined);
+    const last = book(s, 'Western Philosophy').at(-1);
+    const days = projectWeek(s, dayOne, 0, undefined, 365);
+    const end = days.find((d) => d.iso === ends['Western Philosophy']);
+    assert.ok(end.sittings.some((x) => x.topic.id === last.id && x.draft.through === last.end));
+    // More time ends it sooner.
+    assert.ok(finishDates({ ...s, weekday: 240 }, dayOne)['Western Philosophy'] < ends['Western Philosophy']);
 });

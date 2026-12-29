@@ -8,7 +8,7 @@ import { exercise, started } from './exam';
 import { PlayCard } from './Lab';
 import { McqPage } from './McqPage';
 import { Week } from './Week';
-import { DayRow, DayTime } from './DayTime';
+import { DayRow, DayTime, pagesOf } from './DayTime';
 import { Change, keepPlanned } from './replan';
 import { CSSProperties, useEffect, useState } from 'react';
 import { addDays, format, parseISO, startOfWeek } from 'date-fns';
@@ -33,8 +33,8 @@ import {
     hours,
     clock,
     shortTime,
-    Agenda,
     agenda,
+    inOrder,
     begunToday,
     askedToday,
     refit,
@@ -62,17 +62,6 @@ import './desktop.css';
 const nav = ['Today', 'Plan', 'Subjects'] as const;
 type Page = (typeof nav)[number];
 const coords = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' · ');
-const pagesOf = (d: Draft) =>
-    d.from === d.through ? 'page\u00a0' + d.from : 'pages\u00a0' + d.from + '\u2060–\u2060' + d.through;
-// The day's reading and revision as it was laid out, then anything done on top of it.
-type Turn = { read?: Agenda['reads'][number]; rev?: Agenda['revs'][number] };
-function inOrder({ plan, reads, revs }: Pick<Agenda, 'plan' | 'reads' | 'revs'>): Turn[] {
-    const read = [...reads];
-    const rev = [...revs];
-    const rows = plan.slots.map((x): Turn => (x.kind === 'study' ? { read: read.shift() } : { rev: rev.shift() }));
-    const extra: Turn[] = [...read.map((r) => ({ read: r })), ...rev.map((r) => ({ rev: r }))];
-    return [...rows, ...extra].filter((x) => x.read || x.rev);
-}
 export default function Planner() {
     return (
         <Connection>
@@ -182,7 +171,7 @@ function Dashboard() {
     const testCount = testOpen ? 0 : weeklyItems(s, day).length;
     const dueCount = queue.length + due.length;
     const asked = askedToday(s, day, ...begunToday(s, day));
-    const load = { due: dueCount + asked, test: !!testOpen || (date.getDay() === 0 && testCount > 0) };
+    const load = { asked, due: dueCount + asked, test: !!testOpen || (date.getDay() === 0 && testCount > 0) };
     const { plan, reads, revs } = agenda(s, day, minutes, load);
     // Beyond what fits today, questions wait in their subject.
     const asks = Math.min(dueCount, Math.max(0, plan.questions - asked));
@@ -670,6 +659,7 @@ function Dashboard() {
                         }}
                         open={practise}
                         editGeo={() => open('geo')}
+                        today={load}
                     />
                 )}
             </main>

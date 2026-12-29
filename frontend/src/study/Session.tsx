@@ -29,6 +29,7 @@ export function Modal({
     mark,
     bare = false,
     under,
+    beside = false,
 }: {
     children: ReactNode;
     full?: boolean;
@@ -37,6 +38,7 @@ export function Modal({
     title: string;
     mark?: ReactNode; // a data mark for the work header, such as the timer
     under?: string; // the button that opens it: on a wide screen it drops down from there
+    beside?: boolean; // open next to it instead, so what is around it stays in view
 }) {
     const ref = useRef<HTMLDialogElement>(null);
     useEffect(() => {
@@ -46,12 +48,22 @@ export function Modal({
             const drop = !!at && at.width > 0 && matchMedia('(min-width: 900px)').matches;
             el.classList.toggle('drop', drop);
             if (!drop) return;
+            const wide = document.documentElement.clientWidth;
+            if (beside) {
+                el.style.setProperty('--top', '16px'); // its full height first, then as low as fits
+                const top = Math.min(at.top, window.innerHeight - el.offsetHeight - 16);
+                const right = at.right + 10 + el.offsetWidth < wide ? wide - at.right - 10 - el.offsetWidth : wide - at.left + 10;
+                el.style.setProperty('--top', Math.max(16, top) + 'px');
+                el.style.setProperty('--right', right + 'px');
+                return;
+            }
             el.style.setProperty('--top', at.bottom + 10 + 'px');
             el.style.setProperty('--right', document.documentElement.clientWidth - at.right + 'px');
         };
         place();
         window.addEventListener('resize', place);
         el.showModal();
+        if (beside) place(); // now it has a size
         el.focus(); // the panel itself, or the browser picks its first button and rings it
         // Once open, the painting stays still when the work beside it changes.
         const id = setTimeout(() => (el.dataset.settled = ''), 1500);

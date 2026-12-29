@@ -293,27 +293,27 @@
     transform: translateX(-50%);
     color: var(--ink-2);
 }
-/* The day in order. Its height stays put, so the slider never moves under the finger. */
-.dayTime ol {
-    height: min(278px, 36dvh);
+/* The day in order. */
+.dayRows {
     margin: 0;
     padding: 0;
+    max-height: 62dvh;
     overflow-y: auto;
     overscroll-behavior: contain;
     list-style: none;
     border-top: 1px solid var(--rule);
 }
-.dayTime li {
+.dayRows li {
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
     min-height: 62px;
 }
-.dayTime li + li {
+.dayRows li + li {
     border-top: 1px solid var(--rule);
 }
-.dayTime li .cover {
+.dayRows li .cover {
     display: grid;
     place-items: center;
     width: 40px;
@@ -323,28 +323,49 @@
     color: var(--go);
     background: var(--wash);
 }
-.dayTime li b,
-.dayTime li div small {
+.dayRows li b,
+.dayRows li div small {
     display: block;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
-.dayTime li b {
+.dayRows li b {
     font-weight: 600;
 }
-.dayTime li small {
+.dayRows li small {
     color: var(--ink-2);
 }
-.dayTime .dayRowTime {
+.dayRows .dayRowTime {
     text-align: right;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
-.dayTime .dayRowTime small {
+.dayRows .dayRowTime small {
     display: block;
     color: var(--go);
     font-weight: 600;
+}
+/* While the time is being set the height stays put, so the slider never moves under the finger. */
+.dayTime .dayRows {
+    height: min(278px, 36dvh);
+}
+.dayRows .done .cover {
+    opacity: 0.45;
+}
+.dayRows .done b {
+    color: var(--ink-2);
+}
+.dayRows .done svg {
+    color: var(--go);
+}
+.dayPlan {
+    display: grid;
+    gap: 14px;
+}
+.dayPlan > p {
+    margin: -6px 0 0;
+    color: var(--ink-2);
 }
 .dayTimeEnd {
     display: flex;

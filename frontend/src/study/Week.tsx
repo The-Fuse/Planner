@@ -3,10 +3,12 @@
 import './plan.css';
 import { CSSProperties, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
-import { State, Subject, Update, brief, budget, names, projectWeek, span, studied, tone } from './model';
+import { PlannedDay, State, Subject, Update, brief, clock, hours, label, pages, budget, names, projectWeek, span, studied, tone } from './model';
 import { Glyph } from './Glyph';
 import { Cover } from './Cover';
 import { Adjust } from './Adjust';
+import { DayRow, DayRows, pagesOf } from './DayTime';
+import { Modal } from './Session';
 import { Change, dayName, describe, weakChapter } from './replan';
 
 const ahead = 8 * 7;
@@ -22,6 +24,51 @@ const hiddenTip = () => {
 // The revision shares a line with the subject, so it uses the shorter name.
 const short = (s: Subject) => (s === 'Polity' || s === 'History' ? s : names[s]);
 
+// Everything one day holds, from its card.
+function DaySheet({
+    planned: { iso, plan, sittings },
+    asked,
+    openToday,
+    close,
+}: {
+    planned: PlannedDay;
+    asked: number; // questions already answered that day
+    openToday?: () => void;
+    close: () => void;
+}) {
+    const rows: DayRow[] = sittings.map(({ topic: t, draft, minutes, done }) => ({
+        kind: draft ? 'Study' : 'Revise',
+        title: label(t),
+        about: t.starter ? '' : draft ? (draft.through >= draft.from ? pagesOf(draft) : '') : pages(t),
+        length: minutes ? clock(minutes) : '',
+        subject: t.subject,
+        done,
+    }));
+    const n = plan.questions;
+    if (n)
+        rows.unshift({
+            kind: 'Revise first',
+            title: n + (n === 1 ? ' question' : ' questions'),
+            length: clock(n * 3),
+            done: asked >= n,
+        });
+    if (plan.test) rows.push({ kind: 'Practice', title: 'Weekly test', length: clock(plan.test) });
+    const total = n * 3 + plan.study + plan.revise + plan.test;
+    return (
+        <Modal title={format(parseISO(iso), 'EEEE, d MMMM')} under={`[data-day="${iso}"] .planBlock`} beside close={close}>
+            <div className="dayPlan">
+                <p>{total ? (total % 60 ? clock(total) : hours(total)) + ' in all' : 'What you did'}</p>
+                <DayRows rows={rows} />
+                {openToday && (
+                    <button className="primary" onClick={openToday}>
+                        Open Today <Glyph name="next" />
+                    </button>
+                )}
+            </div>
+        </Modal>
+    );
+}
+
 export function Week({
     s,
     day,
@@ -34,7 +81,7 @@ export function Week({
 }: {
     s: State;
     day: string;
-    today: { due: number; test: boolean };
+    today: { due: number; asked: number; test: boolean };
     openToday: () => void;
     settings: () => void;
     adjusted: (c: Change) => Partial<State>;
@@ -42,6 +89,7 @@ export function Week({
     say: (text: string) => void;
 }) {
     const [asking, ask] = useState(false);
+    const [opened, openDay] = useState<string>();
     const [change, preview] = useState<Change>(); // shown on the calendar, not saved
     const [hidden, hide] = useState(hiddenTip);
     const shown = useMemo(() => (change ? { ...s, ...adjusted(change) } : s), [s, change]);
@@ -124,15 +172,33 @@ export function Week({
                         ...more.map((x) => brief(x.topic)),
                         ...revisions.slice(1).map((r) => 'revise ' + brief(r)),
                     ].join(', ');
+                    // The chapter the card before names: the card says what is new, its pages and what to revise.
+                    const goesOn = !!read && days[i - 1]?.reading?.topic.id === topic?.id;
                     const block = topic && (
                         <>
                             <Cover subject={topic.subject} />
                             <span className="planText">
-                                <strong>{brief(topic)}</strong>
-                                <small>
-                                    {names[topic.subject]}
-                                    {also && ' · ' + (pin?.subject === also ? brief(pin) : short(also))}
-                                </small>
+                                {goesOn ? (
+                                    <>
+                                        <strong>
+                                            <span className="unseen">{brief(topic)}, </span>
+                                            {read!.text.includes('–') ? 'Pages' : 'Page'} {read!.text}
+                                        </strong>
+                                        <small>
+                                            {also
+                                                ? 'Revise ' + (revisions[0] ? brief(revisions[0]) : short(also))
+                                                : names[topic.subject]}
+                                        </small>
+                                    </>
+                                ) : (
+                                    <>
+                                        <strong>{brief(topic)}</strong>
+                                        <small>
+                                            {names[topic.subject]}
+                                            {also && ' · ' + (pin?.subject === also ? brief(pin) : short(also))}
+                                        </small>
+                                    </>
+                                )}
                             </span>
                             {extra > 0 && (
                                 <span className="planMore" title={rest}>
@@ -142,10 +208,12 @@ export function Week({
                             )}
                             {read && (
                                 <>
-                                    <span className="planPages">
-                                        <span className="unseen">Pages </span>
-                                        {read.text}
-                                    </span>
+                                    {!goesOn && (
+                                        <span className="planPages">
+                                            <span className="unseen">Pages </span>
+                                            {read.text}
+                                        </span>
+                                    )}
                                     <span className="planLine" aria-hidden="true">
                                         <i style={{ left: read.left + '%', width: read.width + '%' }} />
                                     </span>
@@ -202,6 +270,7 @@ export function Week({
                             className={
                                 (topic ? 'studyDay' : 'offDay') +
                                 (done ? ' done' : '') +
+                                (goesOn ? ' goesOn' : '') +
                                 (moved(iso) ? ' moved' : '') +
                                 (i > 0 && d.getDay() === 1 ? ' newWeek' : '')
                             }
@@ -223,12 +292,10 @@ export function Week({
                             </time>
                             {!topic ? (
                                 <small className="planOff">Day off</small>
-                            ) : now ? (
-                                <button className={'planBlock ' + tone(topic.subject)} onClick={openToday}>
+                            ) : (
+                                <button className={'planBlock ' + tone(topic.subject)} onClick={() => openDay(iso)}>
                                     {block}
                                 </button>
-                            ) : (
-                                <div className={'planBlock ' + tone(topic.subject)}>{block}</div>
                             )}
                         </li>
                         </Fragment>
@@ -257,6 +324,14 @@ export function Week({
                         </button>
                     </div>
                 </div>
+            )}
+            {opened && (
+                <DaySheet
+                    planned={days.find((x) => x.iso === opened)!}
+                    asked={opened === day ? today.asked : 0}
+                    openToday={opened === day ? openToday : undefined}
+                    close={() => openDay(undefined)}
+                />
             )}
             {asking && (
                 <Adjust

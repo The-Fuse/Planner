@@ -613,6 +613,16 @@ export function agenda(s: State, day: string, minutes: number, load: Load = {}):
     return { plan, reads, revs, after };
 }
 
+// The day's reading and revision as it was laid out, then anything done on top of it.
+type Turn = { read?: Agenda['reads'][number]; rev?: Agenda['revs'][number] };
+export function inOrder({ plan, reads, revs }: Pick<Agenda, 'plan' | 'reads' | 'revs'>): Turn[] {
+    const read = [...reads];
+    const rev = [...revs];
+    const rows = plan.slots.map((x): Turn => (x.kind === 'study' ? { read: read.shift() } : { rev: rev.shift() }));
+    const extra: Turn[] = [...read.map((r) => ({ read: r })), ...rev.map((r) => ({ rev: r }))];
+    return [...rows, ...extra].filter((x) => x.read || x.rev);
+}
+
 // Use the same bookmark and timer position on Today and when opening a chapter directly.
 export function resumePoint(d: Draft, minutes: number) {
     // Saved step 1 was a separate recall page. Its text now opens in Write.
@@ -655,7 +665,10 @@ function joined(rows: Draft[]) {
         return [...out.slice(0, -1), { ...last, through: Math.max(last.through, d.through) }];
     }, []);
 }
+// One sitting of a day. A finished day has no lengths, because only what was done is known.
+export type Sitting = { topic: Topic; draft?: Draft; minutes?: number; done?: boolean };
 export type PlannedDay = {
+    sittings: Sitting[]; // everything in the day, in order; one with a draft is reading, the rest revision
     iso: string;
     reading?: Draft;
     more: Draft[]; // what a longer day reads after it
@@ -681,13 +694,25 @@ export function projectWeek(s: State, day: string, offset: number, today?: Load,
         let row: Omit<PlannedDay, 'iso' | 'entry' | 'revising'>;
         if (iso < day) {
             const read = s.journal.findLast((e) => e.date === iso && !e.quick) ?? entry;
-            row = { reading: read, more: [], plan: planDay(0), revisions: [], done: true };
+            const that = s.journal.filter((e) => e.date === iso);
+            const again = new Map(that.filter((e) => e.quick).map((e) => [e.topic.id, e.topic]));
+            const sittings: Sitting[] = [
+                ...that.filter((e) => !e.quick).map((e) => ({ topic: e.topic, draft: e, done: true })),
+                ...Array.from(again.values()).map((topic) => ({ topic, done: true })),
+            ];
+            row = { reading: read, more: [], plan: planDay(0), revisions: [], done: true, sittings };
         } else if (iso === day) {
             const a = agenda(s, day, budget(s, d), today ?? load);
             const [reading, ...more] = joined(a.reads.map((r) => r.draft));
             const revisions = a.revs.map((r) => r.topic);
             const done = !!entry && a.reads.every((r) => r.entry) && a.revs.every((r) => r.next < 0);
-            row = { reading, more, plan: a.plan, revisions, done };
+            const sittings = inOrder(a).map(
+                ({ read, rev }): Sitting =>
+                    read
+                        ? { topic: read.draft.topic, draft: read.draft, minutes: read.minutes, done: !!read.entry }
+                        : { topic: rev!.topic, minutes: rev!.minutes, done: rev!.next < 0 },
+            );
+            row = { reading, more, plan: a.plan, revisions, done, sittings };
             projection = a.after;
             queue = queue.filter((t) => !revisions.some((r) => r.id === t.id));
         } else {
@@ -698,7 +723,14 @@ export function projectWeek(s: State, day: string, offset: number, today?: Load,
             queue = list.filter((t) => t !== pin);
             projection = laid.after;
             const [reading, ...more] = joined(laid.readings);
-            row = { reading, more, plan: laid.plan, revisions: laid.revising, done: false };
+            const reads = [...laid.readings];
+            const revs = [...laid.revising];
+            const sittings = laid.plan.slots.flatMap(({ kind, minutes }): Sitting[] => {
+                const draft = kind === 'study' ? reads.shift() : undefined;
+                const topic = draft?.topic ?? (kind === 'revise' ? revs.shift() : undefined);
+                return topic ? [{ topic, draft, minutes }] : [];
+            });
+            row = { reading, more, plan: laid.plan, revisions: laid.revising, done: false, sittings };
         }
         if (d >= first)
             days.push({
@@ -709,4 +741,25 @@ export function projectWeek(s: State, day: string, offset: number, today?: Load,
             });
     }
     return days;
+}
+
+// The day each book's last chapter falls on: its first reading, or its first revision once it is finished.
+// Books that are not being studied have none.
+export function finishDates(s: State, day: string, today?: Load) {
+    const seen = new Set(s.journal.filter((e) => e.date < day && revised(s)(e)).map((e) => e.topic.id));
+    const left = new Map<Subject, Set<string>>();
+    for (const x of subjects) {
+        const again = s.revise.includes(x);
+        const open = book(s, x).filter((t) => (again ? !seen.has(t.id) : position(s, t) <= t.end));
+        if (open.length) left.set(x, new Set(open.map((t) => t.id)));
+    }
+    const ends: Partial<Record<Subject, string>> = {};
+    for (const { iso, sittings } of projectWeek(s, day, 0, today, 730))
+        for (const { topic: t, draft } of sittings) {
+            const open = left.get(t.subject);
+            if (!open || !!draft === s.revise.includes(t.subject)) continue;
+            if (draft && !t.starter && draft.through < t.end) continue;
+            if (open.delete(t.id) && !open.size) ends[t.subject] = iso;
+        }
+    return ends;
 }
