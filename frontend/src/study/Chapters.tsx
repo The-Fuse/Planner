@@ -1,9 +1,9 @@
-// One book in order: the strip and rows a wide screen shows beside the painting, and the phone's own page.
-import { ReactNode, useEffect, useRef, useState } from 'react';
+// One book in order: its strip and its rows, which a wide screen keeps on the left, and the phone's own page.
+import { ReactNode, RefObject, useEffect, useRef, useState } from 'react';
 import { addDays, format, parseISO } from 'date-fns';
 import { Glyph } from './Glyph';
 import { Held, chapterNotes, findNotes, mistakes } from './memory';
-import { State, Subject, Topic, brief, clock, findChapters, label, names, ordinal, position, readingLeft, reviseMinutes, stamp } from './model';
+import { State, Subject, Topic, brief, clock, findChapters, label, names, position, readingLeft, reviseMinutes, stamp } from './model';
 
 export function FreshnessStrip({ rows, at }: { rows: Held[]; at?: number }) {
     return (
@@ -15,42 +15,53 @@ export function FreshnessStrip({ rows, at }: { rows: Held[]; at?: number }) {
     );
 }
 
-export function BookRows({
+// The strip that slides through the book. It follows the page, or the panel the list scrolls in.
+export function BookSlider({
     rows,
-    current,
-    pick,
+    list,
+    panel,
 }: {
     rows: Held[];
-    current?: string; // the chapter open beside the list, or the one that comes next
-    pick: (topic: Topic) => void;
+    list: RefObject<HTMLUListElement>;
+    panel?: RefObject<HTMLElement>;
 }) {
+    const bar = useRef<HTMLDivElement>(null);
+    const [at, setAt] = useState(0);
+    const slid = useRef(0); // while the strip is held, it leads and the page follows
+    useEffect(() => {
+        const moves = panel?.current ?? window;
+        function follow() {
+            if (Date.now() - slid.current < 200) return;
+            const line = bar.current!.getBoundingClientRect().bottom + 4;
+            const items = Array.from(list.current!.children);
+            const i = items.findIndex((x) => x.getBoundingClientRect().bottom > line);
+            setAt(i < 0 ? items.length - 1 : i);
+        }
+        follow();
+        moves.addEventListener('scroll', follow, { passive: true });
+        return () => moves.removeEventListener('scroll', follow);
+    }, []);
+    function slide(i: number) {
+        slid.current = Date.now();
+        setAt(i);
+        const top = list.current!.children[i].getBoundingClientRect().top;
+        if (panel) return panel.current!.scrollBy(0, top - panel.current!.getBoundingClientRect().top);
+        // Measured from where the strip rests, because it rides up with the painting before that.
+        window.scrollBy(0, top - parseFloat(getComputedStyle(bar.current!).top) - bar.current!.offsetHeight);
+    }
     return (
-        <>
-            {rows.map(({ topic: t, grip }) => (
-                <li key={t.id}>
-                    <button aria-current={t.id === current || undefined} onClick={() => pick(t)}>
-                        <small className="number">{ordinal(t)}</small>
-                        <span className="grow">
-                            {brief(t)}
-                            <small>
-                                {!t.starter && t.start + '–' + t.end}
-                                {grip === 'fading' && (
-                                    <span className="fadingWord">{t.starter ? 'fading' : ' · fading'}</span>
-                                )}
-                            </small>
-                        </span>
-                        {grip !== 'new' && (
-                            <i
-                                className="grip"
-                                data-grip={grip}
-                                role="img"
-                                aria-label={grip === 'fresh' ? 'Fresh' : 'Fading'}
-                            />
-                        )}
-                    </button>
-                </li>
-            ))}
-        </>
+        <div className="slider" ref={bar}>
+            <FreshnessStrip rows={rows} at={at} />
+            <input
+                type="range"
+                aria-label="Go to chapter"
+                aria-valuetext={label(rows[at].topic)}
+                min={0}
+                max={rows.length - 1}
+                value={at}
+                onChange={(e) => slide(Number(e.target.value))}
+            />
+        </div>
     );
 }
 
@@ -69,6 +80,153 @@ export function daysOf([from, to]: [string, string], day: string) {
 }
 const some = (n: number, one: string) => n > 0 && n + ' ' + one + (n === 1 ? '' : 's');
 const long = (m: number) => (m < 90 ? clock(m) : Math.round(m / 60) + 'h');
+
+// Each chapter with its days and how long it takes, or what it left behind.
+export function ChapterRows({
+    s,
+    day,
+    subject,
+    rows,
+    days,
+    current,
+    opened,
+    pick,
+}: {
+    s: State;
+    day: string;
+    subject: Subject;
+    rows: Held[];
+    days: Record<string, [string, string]>;
+    current?: string; // the chapter to do now
+    opened?: string; // the one showing beside the list
+    pick: (topic: Topic) => void;
+}) {
+    const revising = s.revise.includes(subject);
+    return (
+        <>
+            {rows.map(({ topic: t, grip }) => {
+                const now = t.id === current;
+                const page = position(s, t);
+                const reading = !revising && !t.starter && page > t.start && page <= t.end;
+                const done = grip !== 'new' && !now;
+                const minutes = revising ? reviseMinutes(t) : readingLeft(s, t);
+                const kept = [
+                    some(chapterNotes(s, t).length, 'note'),
+                    some(mistakes(s, day, subject, t).length, 'mistake'),
+                ].filter(Boolean);
+                const about = reading
+                    ? 'Page ' + page + ' of ' + t.end
+                    : done && kept.length
+                      ? kept.join(' · ')
+                      : !done && days[t.id]
+                        ? daysOf(days[t.id], day)
+                        : !t.starter && 'p. ' + t.start + '–' + t.end;
+                return (
+                    <li key={t.id}>
+                        <button
+                            className={done ? 'done' : undefined}
+                            aria-current={now || undefined}
+                            aria-expanded={opened && t.id === opened ? true : undefined}
+                            onClick={() => pick(t)}
+                        >
+                            <span className="grow">
+                                <strong>{brief(t)}</strong>
+                                {about && <small>{about}</small>}
+                            </span>
+                            {grip === 'fading' && !reading ? (
+                                <small className="fadingWord">Fading</small>
+                            ) : done && !reading ? (
+                                <Glyph name="done" label="Done" />
+                            ) : (
+                                minutes > 0 && <small>{long(minutes) + (reading ? ' left' : '')}</small>
+                            )}
+                            {reading && (
+                                <span className="readLine" aria-hidden="true">
+                                    <i style={{ width: ((page - t.start) / (t.end - t.start + 1)) * 100 + '%' }} />
+                                </span>
+                            )}
+                        </button>
+                    </li>
+                );
+            })}
+        </>
+    );
+}
+
+// Searching inside one book filters its chapters and finds its notes.
+export function findInBook(s: State, subject: Subject, look?: string) {
+    const query = look?.trim();
+    return {
+        found: query ? new Set(findChapters(s, query, subject).map((t) => t.id)) : undefined,
+        inNotes: query ? findNotes(s, query, [subject]) : [],
+    };
+}
+export function BookSearch({
+    subject,
+    look,
+    setLook,
+}: {
+    subject: Subject;
+    look: string;
+    setLook: (x?: string) => void;
+}) {
+    return (
+        <div className="search">
+            <Glyph name="search" />
+            <input
+                autoFocus
+                type="search"
+                enterKeyHint="search"
+                aria-label={'Search ' + names[subject]}
+                placeholder={'Search ' + names[subject]}
+                value={look}
+                onChange={(e) => setLook(e.target.value)}
+                onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                        e.stopPropagation(); // only the search closes, not what is open beside it
+                        setLook();
+                    }
+                    if (e.key === 'Enter') e.currentTarget.blur(); // the results are already there
+                }}
+            />
+            <button className="icon" aria-label="Close search" onClick={() => setLook()}>
+                <Glyph name="close" />
+            </button>
+        </div>
+    );
+}
+export function NotesFound({
+    found,
+    inNotes,
+    pick,
+}: {
+    found: Set<string>;
+    inNotes: ReturnType<typeof findNotes>;
+    pick: (topic: Topic) => void;
+}) {
+    return (
+        <>
+            {inNotes.length > 0 && (
+                <>
+                    <h2 className="sectionTitle">In your notes</h2>
+                    <ul className="chapterDays">
+                        {inNotes.map((n, i) => (
+                            <li key={i}>
+                                <button className="noteFound" onClick={() => pick(n.topic)}>
+                                    <span>{n.text}</span>
+                                    <small>{brief(n.topic)}</small>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+            {!found.size && !inNotes.length && (
+                <p className="none">Nothing found in this book. Try another word.</p>
+            )}
+        </>
+    );
+}
 
 // The phone's page: the painting, the strip that slides through the book, then every chapter with its days and how long it takes, or what it left behind.
 export function Chapters({
@@ -97,29 +255,6 @@ export function Chapters({
     action?: { label: string; run: () => void };
 }) {
     const list = useRef<HTMLUListElement>(null);
-    const bar = useRef<HTMLDivElement>(null);
-    const [at, setAt] = useState(0);
-    const slid = useRef(0); // while the strip is held, it leads and the page follows
-    useEffect(() => {
-        function follow() {
-            if (Date.now() - slid.current < 200 || !bar.current) return;
-            const line = bar.current.getBoundingClientRect().bottom + 4;
-            const items = Array.from(list.current!.children);
-            const i = items.findIndex((x) => x.getBoundingClientRect().bottom > line);
-            setAt(i < 0 ? items.length - 1 : i);
-        }
-        follow();
-        window.addEventListener('scroll', follow, { passive: true });
-        return () => window.removeEventListener('scroll', follow);
-    }, []);
-    function slide(i: number) {
-        slid.current = Date.now();
-        setAt(i);
-        // Measured from where the strip rests, because it rides up with the painting before that.
-        const rest = parseFloat(getComputedStyle(bar.current!).top) + bar.current!.offsetHeight;
-        window.scrollBy(0, list.current!.children[i].getBoundingClientRect().top - rest);
-    }
-    const revising = s.revise.includes(subject);
     // Far into a long book, open at the chapter to do now. Coming back from a chapter keeps the place.
     useEffect(() => {
         if (look !== undefined) return;
@@ -128,115 +263,26 @@ export function Chapters({
             window.scrollTo(0, row.top - window.innerHeight / 3);
     }, []);
     const searching = look !== undefined;
-    const query = look?.trim();
-    const found = query ? new Set(findChapters(s, query, subject).map((t) => t.id)) : undefined;
-    const inNotes = query ? findNotes(s, query, [subject]) : [];
+    const { found, inNotes } = findInBook(s, subject, look);
     return (
         <div className="subject chapterBook">
-            {searching ? (
+            {look !== undefined ? (
                 <div className="pageBar">
                     <h1 className="unseen">{names[subject]}</h1>
-                    <div className="search">
-                        <Glyph name="search" />
-                        <input
-                            autoFocus
-                            type="search"
-                            enterKeyHint="search"
-                            aria-label={'Search ' + names[subject]}
-                            placeholder={'Search ' + names[subject]}
-                            value={look}
-                            onChange={(e) => setLook(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Escape') setLook();
-                                if (e.key === 'Enter') e.currentTarget.blur(); // the results are already there
-                            }}
-                        />
-                        <button className="icon" aria-label="Close search" onClick={() => setLook()}>
-                            <Glyph name="close" />
-                        </button>
-                    </div>
+                    <BookSearch {...{ subject, look, setLook }} />
                 </div>
             ) : (
                 place
             )}
-            {!searching && rows.length > 1 && (
-                <div className="slider" ref={bar}>
-                    <FreshnessStrip rows={rows} at={at} />
-                    <input
-                        type="range"
-                        aria-label="Go to chapter"
-                        aria-valuetext={label(rows[at].topic)}
-                        min={0}
-                        max={rows.length - 1}
-                        value={at}
-                        onChange={(e) => slide(Number(e.target.value))}
-                    />
-                </div>
-            )}
+            {!searching && rows.length > 1 && <BookSlider {...{ rows, list }} />}
             <ul className="chapterDays" ref={list}>
-                {(found ? rows.filter((h) => found.has(h.topic.id)) : rows).map(({ topic: t, grip }) => {
-                    const now = t.id === current?.id;
-                    const page = position(s, t);
-                    const reading = !revising && !t.starter && page > t.start && page <= t.end;
-                    const done = grip !== 'new' && !now;
-                    const minutes = revising ? reviseMinutes(t) : readingLeft(s, t);
-                    const kept = [
-                        some(chapterNotes(s, t).length, 'note'),
-                        some(mistakes(s, day, subject, t).length, 'mistake'),
-                    ].filter(Boolean);
-                    const about = reading
-                        ? 'Page ' + page + ' of ' + t.end
-                        : done && kept.length
-                          ? kept.join(' · ')
-                          : !done && days[t.id]
-                            ? daysOf(days[t.id], day)
-                            : !t.starter && 'p. ' + t.start + '–' + t.end;
-                    return (
-                        <li key={t.id}>
-                            <button
-                                className={done ? 'done' : undefined}
-                                aria-current={now || undefined}
-                                onClick={() => pick(t)}
-                            >
-                                <span className="grow">
-                                    <strong>{brief(t)}</strong>
-                                    {about && <small>{about}</small>}
-                                </span>
-                                {grip === 'fading' && !reading ? (
-                                    <small className="fadingWord">Fading</small>
-                                ) : done && !reading ? (
-                                    <Glyph name="done" label="Done" />
-                                ) : (
-                                    minutes > 0 && <small>{long(minutes) + (reading ? ' left' : '')}</small>
-                                )}
-                                {reading && (
-                                    <span className="readLine" aria-hidden="true">
-                                        <i style={{ width: ((page - t.start) / (t.end - t.start + 1)) * 100 + '%' }} />
-                                    </span>
-                                )}
-                            </button>
-                        </li>
-                    );
-                })}
+                <ChapterRows
+                    {...{ s, day, subject, days, pick }}
+                    rows={found ? rows.filter((h) => found.has(h.topic.id)) : rows}
+                    current={current?.id}
+                />
             </ul>
-            {inNotes.length > 0 && (
-                <>
-                    <h2 className="sectionTitle">In your notes</h2>
-                    <ul className="chapterDays">
-                        {inNotes.map((n, i) => (
-                            <li key={i}>
-                                <button className="noteFound" onClick={() => pick(n.topic)}>
-                                    <span>{n.text}</span>
-                                    <small>{brief(n.topic)}</small>
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
-                </>
-            )}
-            {found && !found.size && !inNotes.length && (
-                <p className="none">Nothing found in this book. Try another word.</p>
-            )}
+            {found && <NotesFound {...{ found, inNotes, pick }} />}
             {action && !searching && (
                 <div className="chapterDock">
                     <button

@@ -3,6 +3,8 @@
 @media (min-width: 900px) {
     :root {
         --bar-top: env(safe-area-inset-top);
+        --top: 32px; /* above every top bar, which is 54px tall */
+        --below: 24px; /* and under it, before the page starts */
         --side: max(clamp(28px, 3.9vw, 56px), (100vw - 1720px) / 2);
         --on-art: #16302a;
         --mint: #8fdcb5;
@@ -14,7 +16,7 @@
     }
     main.container {
         width: calc(100% - 2 * var(--side));
-        padding: 92px 0 48px;
+        padding: calc(var(--top) + 54px + var(--below)) 0 48px;
         isolation: isolate; /* keeps a page's painting behind it */
     }
 
@@ -27,7 +29,7 @@
         min-height: 0;
     }
     nav {
-        inset: 22px auto auto 50%;
+        inset: var(--top) auto auto 50%;
         z-index: 3;
         gap: 2px;
         padding: 5px;
@@ -63,7 +65,7 @@
     .profile,
     .offline {
         position: fixed;
-        top: 84px;
+        top: calc(var(--top) + 62px);
         left: 50%;
         z-index: 4;
         width: max-content;
@@ -89,7 +91,7 @@
         gap: 72px clamp(24px, 4vw, 64px);
         max-width: none;
         min-height: 100dvh;
-        padding: 22px 0 clamp(32px, 7dvh, 64px);
+        padding: var(--top) 0 clamp(32px, 7dvh, 64px);
         color: #fff;
     }
     .daily .now {
@@ -371,8 +373,8 @@
     .schedule .planTop {
         flex-wrap: wrap;
         gap: 0 10px;
-        margin-top: -92px;
-        padding: 92px 0 8px;
+        margin-top: calc(-54px - var(--top) - var(--below));
+        padding: calc(var(--top) + 5px) 0 8px; /* on the menu's own line, as on Today */
     }
     .schedule .planTop h1,
     .subjectsTop h1 {
@@ -392,7 +394,7 @@
         grid-template-columns: repeat(7, minmax(0, 1fr));
         gap: 8px;
         width: 100%;
-        margin: 10px 0 0;
+        margin: calc(5px + var(--below)) 0 0;
         padding: 0;
         list-style: none;
         font-size: 0.875rem;
@@ -403,7 +405,7 @@
     }
     .schedule .planDays {
         grid-template-columns: repeat(7, minmax(0, 1fr));
-        grid-auto-rows: clamp(140px, (100dvh - 236px) / 4, 210px);
+        grid-auto-rows: clamp(140px, (100dvh - 144px - var(--top) - var(--below)) / 4, 210px);
         gap: 8px;
     }
     .schedule .planDays li {
@@ -533,7 +535,7 @@
     /* ── Subjects: posters on a plain page ───────────────────────────────────────────────────── */
     .subjectsTop {
         gap: 10px;
-        margin-bottom: 10px;
+        margin: calc(-49px - var(--below)) 0 calc(5px + var(--below)); /* up to the menu's own line */
     }
     .subjects .papers {
         gap: 22px 28px;
@@ -548,7 +550,7 @@
         gap: 14px;
     }
     .papers .poster {
-        height: clamp(180px, (100dvh - 292px) / 2, 400px);
+        height: clamp(180px, (100dvh - 200px - var(--top) - var(--below)) / 2, 400px);
         border-radius: 20px;
         transition: transform 0.25s var(--ease);
     }
@@ -587,7 +589,7 @@
         --unread: rgba(255, 255, 255, 0.3);
         display: flex;
         min-height: 100dvh;
-        padding: 88px 0 32px;
+        padding: calc(var(--top) + 54px + var(--below)) 0 32px;
     }
     .subject .place {
         position: static;
@@ -600,7 +602,7 @@
         inset: 0 var(--side) auto;
         gap: 10px;
         justify-content: flex-end;
-        padding: 22px 0 0;
+        padding: calc(var(--top) + 4px) 0 0;
         background: none;
         pointer-events: none;
     }
@@ -620,13 +622,13 @@
     }
     .subject .placeText {
         position: fixed;
-        inset: 22px auto auto calc(var(--side) + 60px);
+        inset: calc(var(--top) + 4px) auto auto calc(var(--side) + 60px);
         z-index: 2;
         display: flex;
         flex-direction: column-reverse;
         justify-content: center;
         min-height: 46px;
-        max-width: calc(50vw - var(--side) - 250px);
+        max-width: calc(100vw - 2 * var(--side) - 180px);
         color: var(--on-art);
     }
     .subject .placeText h1 {
@@ -643,7 +645,7 @@
         flex: 1;
         grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
         gap: 18px;
-        height: calc(100dvh - 108px);
+        height: calc(100dvh - 86px - var(--top) - var(--below));
         margin: 0;
     }
     /* What to do next is one line along the bottom; the page above it belongs to the panels. */
@@ -682,52 +684,19 @@
         grid-area: 1 / 3 / 3 / 4;
         margin: 0;
     }
-    /* Three ways in, in the same place as the menu and in the same order as the panels under them. */
-    .doors {
-        position: fixed;
-        z-index: 3;
-        top: 20px;
-        left: 50%;
-        display: flex;
-        gap: 2px;
-        padding: 4px;
-        border-radius: 25px;
-        background: var(--glass);
-        box-shadow: var(--glass-line);
-        backdrop-filter: blur(14px);
-        transform: translateX(-50%);
-    }
-    .doors button {
-        gap: 7px;
-        min-height: 42px;
-        padding: 0 18px;
-        border-radius: 21px;
-        font-size: 1rem;
-        font-weight: 500;
-        color: var(--on-art);
-        background: none;
-    }
-    .doors button:hover {
-        background: rgba(255, 255, 255, 0.3);
-    }
-    .doors small {
-        font-size: 0.875rem;
-        font-weight: 400;
-        color: inherit;
-        opacity: 0.75;
-    }
-    .doors [aria-pressed='true'] {
-        color: #18211c;
-        background: rgba(255, 255, 255, 0.92);
-    }
-    .doors [aria-pressed='true'] small {
-        color: rgba(24, 33, 28, 0.7);
-    }
+    /* The chapters stay on the left; what they left behind is beside them. */
     .panels {
         grid-area: 1 / 1;
         display: flex;
         align-items: stretch;
-        justify-content: flex-end;
+        gap: 14px;
+        min-width: 0;
+        min-height: 0;
+    }
+    .stack {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
         gap: 14px;
         min-width: 0;
         min-height: 0;
@@ -744,8 +713,14 @@
         box-shadow: 0 18px 50px rgba(6, 20, 17, 0.28);
         animation: slide 0.32s var(--ease);
     }
-    .sidePanel:only-child {
-        max-width: 700px;
+    .bookPanel {
+        flex: 0 0 clamp(320px, 31vw, 480px);
+        animation: none;
+    }
+    /* As tall as its questions, until the notes would have too little room */
+    .missedPanel:not(:only-child) {
+        flex: 0 1 auto;
+        max-height: 42%;
     }
     @keyframes slide {
         from {
@@ -891,55 +866,42 @@
     .missedList svg {
         color: var(--ink-3, var(--ink-2));
     }
-    .sidePanel > footer {
-        padding: 14px 20px 20px;
-        border-top: 1px solid var(--rule);
-    }
-    /* The page's one green button is along the bottom. */
-    .sidePanel > footer .primary,
     .sidePanel .chapterDock .primary {
         color: var(--ink);
         background: var(--wash);
         box-shadow: none;
     }
-    .sidePanel > footer .primary {
-        width: 100%;
-        min-height: 56px;
-        border-radius: 18px;
+    /* The book's chapters, as the phone shows them */
+    .bookPanel .slider {
+        margin: 0 28px;
+        padding: 0 0 12px;
     }
-
-    /* The book's chapters, one line each */
-    .sidePanel .bookList button {
-        min-height: 52px;
+    .bookPanel .slider input {
+        inset: -10px 0 auto;
+        width: 100%;
+    }
+    .bookPanel header .search {
+        flex: 1;
+        margin: 0 0 0 -14px;
+        background: var(--wash);
+        box-shadow: none;
+    }
+    .bookPanel .sectionTitle,
+    .bookPanel .none {
+        margin: 14px 14px 4px;
+    }
+    .bookPanel .chapterDays {
+        padding: 0;
+    }
+    .bookPanel .chapterDays button {
         padding: 8px 14px;
         border-radius: 14px;
     }
-    .sidePanel .bookList button:hover {
+    .bookPanel .chapterDays button:hover {
         background: var(--wash);
     }
-    .sidePanel .bookList [aria-current] {
+    .bookPanel .chapterDays [aria-expanded] {
         background: var(--wash-2);
-        font-weight: 600;
-    }
-    .sidePanel .bookList .number {
-        align-self: center;
-    }
-    .sidePanel .bookList .grow {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 14px;
-    }
-    .sidePanel .bookList .grow small {
-        flex: none;
-        margin: 0;
-        font-weight: 400;
-    }
-    .sidePanel .fadingWord {
-        display: none; /* the amber dot says it */
-    }
-    .sidePanel .bookList button:not(:has(.grip)) {
-        padding-right: 39px;
     }
     /* A chapter is a sheet of paper; the painting stays on the subject's own page. */
     .chapter .place,

@@ -7,7 +7,7 @@ import { Glyph } from './Glyph';
 import { Modal } from './Session';
 import { Mistakes } from './Mistakes';
 import { PastTests, PastWork } from './Past';
-import { BookRows, Chapters, FreshnessStrip } from './Chapters';
+import { BookSearch, BookSlider, ChapterRows, Chapters, FreshnessStrip, NotesFound, findInBook } from './Chapters';
 import { ChapterNotesText, Notes, RecallToggle, chapterLine } from './Notes';
 import { Held, chapterNotes, findNotes, held, mistakes, subjectNotes } from './memory';
 import { unfinished } from './learning';
@@ -53,11 +53,6 @@ const range = (t: Topic) => (t.starter ? '' : t.start + '–' + t.end);
 const chapters = (n: number) => n + (n === 1 ? ' chapter' : ' chapters');
 const threeSteps = (x: Subject) => (revisable as readonly Subject[]).includes(x);
 const reviseTime = (t: Topic) => clock(threeSteps(t.subject) ? reviseMinutes(t) : 10);
-
-type Door = 'Chapters' | 'Notes' | 'Mistakes';
-type Panel = Door | 'Chapter';
-// Left to right. Chapters keeps the far right, with the chapter opened from it beside it.
-const places: Panel[] = ['Notes', 'Mistakes', 'Chapter', 'Chapters'];
 
 // The day a book is due to end, as the calendar has it.
 const endDate = (iso: string, short = false) => format(parseISO(iso), short ? 'd MMM' : 'd MMMM');
@@ -133,8 +128,7 @@ export function Subjects({
     const [subject, setSubject] = useState<Subject>();
     const [view, setView] = useState<'home' | 'chapters' | 'notes'>('home');
     const [topic, setTopic] = useState<Topic>();
-    const [open, setOpen] = useState<Panel[]>([]); // beside the painting on a wide screen, the latest last
-    const [picked, pick] = useState<Topic>(); // and the chapter opened from its list
+    const [picked, pick] = useState<Topic>(); // the chapter open beside the list on a wide screen
     const wide = useWide();
     const [q, setQ] = useState('');
     const [look, setLook] = useState<string>(); // what is searched for inside one book, kept while a result is open
@@ -163,7 +157,6 @@ export function Subjects({
             endSearch();
             setSubject(t.subject);
             setView('home');
-            setOpen(['Chapters', 'Chapter']);
             pick(t);
         });
     }
@@ -192,7 +185,6 @@ export function Subjects({
                                     into(() => {
                                         endSearch();
                                         setSubject(x);
-                                        setOpen(['Mistakes', 'Notes']); // already open on arrival
                                         pick(undefined);
                                         setView('home');
                                     })
@@ -324,8 +316,7 @@ export function Subjects({
                         ends={ends[subject]}
                         back={() => back(() => setSubject(undefined))}
                         show={(x) => into(() => setView(x))}
-                        {...{ panels: open, setPanels: setOpen, picked, pick }}
-                        search={() => setSearching(true)}
+                        {...{ days, picked, pick }}
                         editGeo={editGeo}
                         {...actions}
                     />
@@ -366,7 +357,7 @@ function Place({
     title: string;
     back: () => void;
     backTo: string;
-    search?: () => void; // on a phone, only where there is no menu
+    search?: () => void;
     more?: () => void;
 }) {
     const [passed, setPassed] = useState(false);
@@ -387,8 +378,8 @@ function Place({
                 <strong aria-hidden="true">{title}</strong>
                 {search && (
                     <button
-                        className={'icon' + (more ? ' wide' : '')}
-                        aria-label="Search chapters and notes"
+                        className="icon"
+                        aria-label="Search this book"
                         onClick={search}
                     >
                         <Glyph name="search" />
@@ -489,11 +480,9 @@ function SubjectPage({
     ends,
     back,
     show,
-    panels,
-    setPanels,
+    days,
     picked,
     pick,
-    search,
     start,
     revise,
     resume,
@@ -507,11 +496,9 @@ function SubjectPage({
     ends?: string;
     back: () => void;
     show: (view: 'chapters' | 'notes') => void;
-    panels: Panel[];
-    setPanels: (panels: Panel[]) => void;
+    days: Record<string, [string, string]>;
     picked?: Topic;
     pick: (topic?: Topic) => void;
-    search: () => void;
     editGeo: () => void;
 }) {
     const [menu, setMenu] = useState(false);
@@ -545,7 +532,6 @@ function SubjectPage({
                 title={names[subject]}
                 back={back}
                 backTo="All subjects"
-                search={search}
                 more={() => setMenu(true)}
             />
             <div className="subjectLists">
@@ -571,8 +557,8 @@ function SubjectPage({
                 )}
                 {wide ? (
                     <Panels
-                        {...{ s, day, subject, rows, missed, panels, setPanels, picked, pick }}
-                        next={next?.where?.id}
+                        {...{ s, day, subject, rows, days, missed, picked, pick }}
+                        next={(next?.where ?? next?.reads)?.id}
                         actions={{ start, revise, resume, fix, ...others }}
                     />
                 ) : (
@@ -654,16 +640,16 @@ function SubjectPage({
     );
 }
 
-// On a wide screen nothing leaves the page: chapters, notes and mistakes open side by side across it, and a cross puts each away.
+// On a wide screen nothing leaves the page: the chapters stay on the left, with the book's notes over its mistakes beside them.
+// A chapter, or a run through the mistakes, takes the place of those two until it is closed.
 function Panels({
     s,
     day,
     subject,
     rows,
+    days,
     missed,
     next,
-    panels,
-    setPanels,
     picked,
     pick,
     actions,
@@ -672,42 +658,26 @@ function Panels({
     day: string;
     subject: Subject;
     rows: Held[];
+    days: Record<string, [string, string]>;
     missed: PracticeCard[];
     next?: string;
-    panels: Panel[];
-    setPanels: (panels: Panel[]) => void;
     picked?: Topic;
     pick: (topic?: Topic) => void;
     actions: Required<Actions>;
 }) {
     const [recall, setRecall] = useState(false);
     const [run, setRun] = useState<PracticeCard[]>(); // fixed when it starts, so an answer never reshuffles it
-    const most = useWide(1200) ? 3 : 2; // how many fit side by side; opening one more closes the oldest
-    const list = useRef<HTMLDivElement>(null);
+    const panel = useRef<HTMLDivElement>(null);
+    const list = useRef<HTMLUListElement>(null);
     const groups = subjectNotes(s, subject);
-    const counts = {
-        Chapters: rows.length,
-        Notes: groups.reduce((n, g) => n + g.notes.length, 0),
-        Mistakes: missed.length,
+    const [look, setLook] = useState<string>(); // what is searched for in this book
+    const { found, inNotes } = findInBook(s, subject, look);
+    const choose = (t: Topic) => {
+        setRun(undefined);
+        pick(t);
     };
-    const shown = panels.slice(-most);
-    function show(x: Panel) {
-        const next = [...shown.filter((y) => y !== x), x];
-        // A chapter never pushes out the list it was opened from.
-        while (next.length > most) next.splice(x === 'Chapter' && next[0] === 'Chapters' ? 1 : 0, 1);
-        setPanels(next);
-    }
-    function hide(x: Panel) {
-        if (x === 'Mistakes') setRun(undefined);
-        if (x === 'Notes') setRecall(false);
-        setPanels(shown.filter((y) => y !== x));
-    }
     // Escape closes the last thing opened.
-    const close = () => {
-        const last = shown[shown.length - 1];
-        if (last === 'Mistakes' && run) setRun(undefined);
-        else if (last) hide(last);
-    };
+    const close = () => (run ? setRun(undefined) : pick(undefined));
     const latest = useRef(close);
     latest.current = close;
     useEffect(() => {
@@ -716,128 +686,111 @@ function Panels({
         window.addEventListener('keydown', key);
         return () => window.removeEventListener('keydown', key);
     }, []);
-    // The list opens at the chapter that comes next, a little below the top.
+    // The list opens at the chapter found by searching, or the one that comes next, a little below the top.
     useLayoutEffect(() => {
-        const at = list.current?.querySelector<HTMLElement>('[aria-current]');
-        if (!at) return;
-        const box = list.current!;
-        box.scrollTop += at.getBoundingClientRect().top - box.getBoundingClientRect().top - 72;
-    }, [shown.includes('Chapters')]);
-    const cross = (x: Door) => (
-        <button className="icon" aria-label={'Close ' + x.toLowerCase()} onClick={() => hide(x)}>
-            <Glyph name="close" />
-        </button>
-    );
-    const body: Record<Panel, () => ReactNode> = {
-        Chapter: () =>
-            picked && (
-                <ChapterPage
-                    key={picked.id}
-                    {...{ s, day, topic: picked, ...actions }}
-                    back={() => hide('Chapter')}
-                    fix={(cards) => {
-                        setRun(cards);
-                        show('Mistakes');
-                    }}
-                    inside
-                />
-            ),
-        Chapters: () => (
-            <>
+        const at = list.current!.querySelector('[aria-expanded]') ?? list.current!.querySelector('[aria-current]');
+        const box = panel.current!;
+        if (at) box.scrollTop += at.getBoundingClientRect().top - box.getBoundingClientRect().top - 72;
+    }, []);
+    return (
+        <div className="panels">
+            <section className="sidePanel bookPanel" aria-label="Chapters">
                 <header>
-                    <h2>Chapters</h2>
-                    {cross('Chapters')}
+                    {look === undefined ? (
+                        <>
+                            <h2>Chapters</h2>
+                            <button className="icon" aria-label="Search this book" onClick={() => setLook('')}>
+                                <Glyph name="search" />
+                            </button>
+                        </>
+                    ) : (
+                        <BookSearch {...{ subject, look, setLook }} />
+                    )}
                 </header>
-                <div className="panelBody" ref={list}>
-                    <ul className="bookList">
-                        <BookRows
-                            rows={rows}
-                            current={(shown.includes('Chapter') && picked?.id) || next}
-                            pick={(t) => {
-                                pick(t);
-                                show('Chapter');
-                            }}
+                {look === undefined && rows.length > 1 && <BookSlider {...{ rows, list, panel }} />}
+                <div className="panelBody" ref={panel}>
+                    <ul className="chapterDays" ref={list}>
+                        <ChapterRows
+                            {...{ s, day, subject, days }}
+                            rows={found ? rows.filter((h) => found.has(h.topic.id)) : rows}
+                            current={next}
+                            opened={picked?.id}
+                            pick={choose}
                         />
                     </ul>
+                    {found && <NotesFound {...{ found, inNotes }} pick={choose} />}
                 </div>
-            </>
-        ),
-        Notes: () => (
-            <>
-                <header>
-                    <h2>Notes</h2>
-                    {groups.length > 0 && <RecallToggle on={recall} set={setRecall} />}
-                    {cross('Notes')}
-                </header>
-                <div className="panelBody">
-                    {groups.map(({ topic, notes }) => (
-                        <ChapterNotesText key={topic.id + recall} heading {...{ s, day, topic, notes, recall }} />
-                    ))}
-                    {!groups.length && <p className="none">The lines you save while studying will show here.</p>}
-                </div>
-            </>
-        ),
-        Mistakes: () =>
-            run ? (
-                <Mistakes inside cards={run} title={names[subject]} close={() => setRun(undefined)} />
-            ) : (
-                <>
-                    <header>
-                        <h2>Mistakes</h2>
-                        {cross('Mistakes')}
-                    </header>
-                    <div className="panelBody">
-                        <ul className="missedList">
-                            {missed.map((c) => (
-                                <li key={c.id}>
-                                    <button onClick={() => setRun([c])}>
-                                        <span className="grow">
-                                            {mcqTitle(c.question)}
-                                            <small>{label(c.topic)}</small>
-                                        </span>
-                                        <Glyph name="open" />
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                        {!missed.length && <p className="none">Questions you get wrong will wait here.</p>}
-                    </div>
-                    {missed.length > 1 && (
-                        <footer>
-                            <button className="primary" onClick={() => setRun(missed)}>
-                                Go through all {missed.length} <Glyph name="next" />
-                            </button>
-                        </footer>
-                    )}
-                </>
-            ),
-    };
-    return (
-        <>
-            <div className="doors">
-                {(['Notes', 'Mistakes', 'Chapters'] as const).map((x) => (
-                    <button
-                        key={x}
-                        aria-pressed={shown.includes(x)}
-                        onClick={() => (shown.includes(x) ? hide(x) : show(x))}
-                    >
-                        {x}
-                        <small>{counts[x]}</small>
-                    </button>
-                ))}
-            </div>
-            {shown.length > 0 && (
-                <div className="panels">
-                    {places
-                        .filter((x) => shown.includes(x))
-                        .map((x) => (
-                            <section className="sidePanel" key={x} aria-label={x}>
-                                {body[x]()}
+            </section>
+            <div className="stack">
+                {run ? (
+                    <section className="sidePanel" aria-label="Mistakes">
+                        <Mistakes
+                            inside
+                            cards={run}
+                            title={picked ? label(picked) : names[subject]}
+                            close={() => setRun(undefined)}
+                        />
+                    </section>
+                ) : picked ? (
+                    <section className="sidePanel" aria-label={brief(picked)}>
+                        <ChapterPage
+                            key={picked.id}
+                            {...{ s, day, topic: picked, ...actions }}
+                            back={() => pick(undefined)}
+                            fix={setRun}
+                            inside
+                        />
+                    </section>
+                ) : (
+                    <>
+                        {groups.length > 0 && (
+                            <section className="sidePanel" aria-label="Notes">
+                                <header>
+                                    <h2>Notes</h2>
+                                    <RecallToggle on={recall} set={setRecall} />
+                                </header>
+                                <div className="panelBody">
+                                    {groups.map(({ topic, notes }) => (
+                                        <ChapterNotesText
+                                            key={topic.id + recall}
+                                            heading
+                                            {...{ s, day, topic, notes, recall }}
+                                        />
+                                    ))}
+                                </div>
                             </section>
-                        ))}
-                </div>
-            )}
-        </>
+                        )}
+                        {missed.length > 0 && (
+                            <section className="sidePanel missedPanel" aria-label="Mistakes">
+                                <header>
+                                    <h2>Mistakes</h2>
+                                    {missed.length > 1 && (
+                                        <button className="recallToggle" onClick={() => setRun(missed)}>
+                                            Go through all {missed.length}
+                                        </button>
+                                    )}
+                                </header>
+                                <div className="panelBody">
+                                    <ul className="missedList">
+                                        {missed.map((c) => (
+                                            <li key={c.id}>
+                                                <button onClick={() => setRun([c])}>
+                                                    <span className="grow">
+                                                        {mcqTitle(c.question)}
+                                                        <small>{label(c.topic)}</small>
+                                                    </span>
+                                                    <Glyph name="open" />
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            </section>
+                        )}
+                    </>
+                )}
+            </div>
+        </div>
     );
 }
 
