@@ -866,7 +866,8 @@ function ChapterPage({
     inside?: boolean; // in a panel of its subject's page
 }) {
     const [menu, setMenu] = useState<'more' | 'past'>();
-    const [recall, setRecall] = useState(false); // turned on only where there is room for its button
+    const [recall, setRecall] = useState(false);
+    const wide = useWide();
     const notes = chapterNotes(s, t);
     const missed = mistakes(s, day, t.subject, t);
     const state = held(s, t.subject, day).find((h) => h.topic.id === t.id);
@@ -892,15 +893,33 @@ function ChapterPage({
     );
     return (
         <div className="subject chapter">
-            {!inside && (
-                <Place
-                    subject={t.subject}
-                    small={chapterLine(t)}
-                    title={brief(t)}
-                    back={back}
-                    backTo="Back"
-                    more={() => setMenu('more')}
-                />
+            {!wide ? (
+                <div className="pageBar chapterBar">
+                    <div className="pageBarRow">
+                        <button className="icon" aria-label="Back" onClick={back}>
+                            <Glyph name="back" />
+                        </button>
+                        <div className="grow">
+                            <h1>{brief(t)}</h1>
+                            <small>{chapterLine(t)}</small>
+                        </div>
+                        {notes.length > 0 && <RecallToggle on={recall} set={setRecall} />}
+                        <button className="icon" aria-label="More" onClick={() => setMenu('more')}>
+                            <Glyph name="more" />
+                        </button>
+                    </div>
+                </div>
+            ) : (
+                !inside && (
+                    <Place
+                        subject={t.subject}
+                        small={chapterLine(t)}
+                        title={brief(t)}
+                        back={back}
+                        backTo="Back"
+                        more={() => setMenu('more')}
+                    />
+                )
             )}
             <div className="chapterWork">
                 <header className="sheetHead wide">

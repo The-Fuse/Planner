@@ -264,11 +264,6 @@
     margin-bottom: 4px;
     color: var(--ink-2);
 }
-.noteCut {
-    max-height: 9em;
-    overflow: hidden;
-    mask-image: linear-gradient(#000 60%, transparent);
-}
 .noteMore {
     min-height: 44px;
     font: 0.9375rem var(--sans);
@@ -438,24 +433,36 @@
     background: var(--go);
 }
 
-/* One chapter: a shorter painting, the notes, and the two buttons always at the thumb */
-.chapter .place {
-    height: calc(215px + var(--bar-top));
+/* One chapter: its name in the bar, the notes, and the two buttons always at the thumb */
+.chapterBar .pageBarRow {
+    min-height: 52px;
 }
-.chapter .placeText {
-    bottom: 20px;
+.chapterBar .icon .glyphDot {
+    fill: currentColor;
 }
-.chapter .placeText h1 {
-    font-size: 1.5rem;
-}
-.chapter .subjectBar strong {
+.chapterBar .grow {
     min-width: 0;
+    margin-right: 12px;
+}
+.chapterBar h1 {
     overflow: hidden;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+.chapterBar small {
+    display: block;
+    margin-top: 1px;
+    font-size: 0.8125rem;
+    line-height: 1.3;
+}
 .chapterWork {
-    padding: 20px 0 88px;
+    padding: 14px 0 88px;
+}
+.within .chapterWork > .none {
+    margin-top: 0;
 }
 .chapterDock {
     position: fixed;

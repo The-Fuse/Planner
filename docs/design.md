@@ -33,7 +33,7 @@ Subjects is posters: every subject under its exam paper, all on one page, nothin
 
 Chapters, on a phone, is the painting, the strip and plain rows in book order. A row has the name, one line under it (its days in the plan, its pages when it has none, the page reached, or the notes and mistakes it left) and how long it takes; a tick means done and amber means fading. Only the chapter to do now is bold, with a line for its pages, and the one green button stays at the thumb. The strip says the same for the whole book: green is fresh, amber fading, grey not done. On a wide screen the list beside the painting keeps number, name, pages and a dot.
 
-Notes are for reading, so they use a book face (`--read`) with a thin grey line beside each note, the same on the chapter page and the Notes page. They are shown exactly as saved: no labels, bullets or bold added. Recall sits at the top right and nothing else floats over the text. Mistakes never shows the earlier wrong choice.
+Notes are for reading, so they use a book face (`--read`) with a thin grey line beside each note, the same on the chapter page and the Notes page. On a phone a chapter's page has no painting: its name and pages sit in the top bar and the notes start right under it. They are shown exactly as saved: no labels, bullets or bold added. Recall sits at the top right and nothing else floats over the text. Mistakes never shows the earlier wrong choice.
 
 Opening the app starts on the painting Today last showed, in the place Today will show it, with a thin moving line. Its words come only when there is a real wait.
 

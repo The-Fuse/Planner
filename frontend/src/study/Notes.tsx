@@ -9,7 +9,6 @@ import { Note, cue, held, recalled, returns, subjectNotes } from './memory';
 import { State, Subject, Topic, brief, ordinal, pages } from './model';
 
 export function NoteBody({ note: n }: { note: Note }) {
-    const long = !n.question && n.text.length > 500;
     const [open, setOpen] = useState(false);
     if (n.question)
         return (
@@ -35,14 +34,7 @@ export function NoteBody({ note: n }: { note: Note }) {
     return (
         <div className="note">
             <p className="noteAsk">{n.title}</p>
-            <div className={long && !open ? 'noteCut' : undefined}>
-                <FeedbackText text={n.text} />
-            </div>
-            {long && !open && (
-                <button className="noteMore" onClick={() => setOpen(true)}>
-                    Show all
-                </button>
-            )}
+            <FeedbackText text={n.text} />
         </div>
     );
 }
