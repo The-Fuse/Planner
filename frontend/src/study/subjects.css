@@ -201,8 +201,8 @@
 /* One subject. On a phone the painting runs to the edges and the chapters lie over its foot. */
 .subject .place {
     position: relative;
-    height: calc(300px + env(safe-area-inset-top));
-    margin: calc(-8px - env(safe-area-inset-top)) -20px 0;
+    height: calc(300px + var(--bar-top));
+    margin: calc(-8px - var(--bar-top)) -20px 0;
     overflow: hidden;
     color: #fff;
 }
@@ -232,7 +232,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: calc(10px + env(safe-area-inset-top)) 14px 8px;
+    padding: calc(10px + var(--bar-top)) 14px 8px;
 }
 .subject .subjectBar strong {
     flex: 1;

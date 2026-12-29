@@ -51,6 +51,9 @@ export function combineDrafts(server: State, local: State): State | undefined {
     }
     return { ...server, drafts, selected: local.selected ?? server.selected };
 }
+// The server the plan was last read from, and whether it can ask ChatGPT with its own API key.
+export const server = { tutor: false, url: '', key: '' };
+
 export class StudySync {
     private combined?: { state: State; revision: number; pending: Pending };
     merge = () => {
@@ -216,6 +219,7 @@ export class StudySync {
         const rev = this.revision;
         try {
             const result = await this.request(rev >= 0 ? '?since=' + rev : '');
+            Object.assign(server, { tutor: result.tutor === true, url: this.endpoint, key: this.token });
             if (
                 this.pending ||
                 rev !== this.revision ||

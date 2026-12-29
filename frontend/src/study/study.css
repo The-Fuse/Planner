@@ -5,6 +5,8 @@
 }
 :root {
     color-scheme: light dark;
+    /* Where every phone top bar starts: under the clock, with a little air. */
+    --bar-top: calc(4px + env(safe-area-inset-top));
     --bg: #f4f6f3;
     --paper: #ffffff;
     --ink: #18211c;
@@ -362,7 +364,7 @@ svg.lucide {
 }
 /* Shell: a bar of icons at the foot. The wide screen is drawn in desktop.css. */
 header {
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--bar-top);
 }
 /* Solid behind the clock. With nothing solid there, an iPhone fades the page with its own glass,
    or lets it run under the clock. A subject's page keeps its painting up to the edge. */
@@ -370,7 +372,7 @@ header {
     position: fixed;
     inset: 0 0 auto;
     z-index: 2;
-    height: max(6px, env(safe-area-inset-top));
+    height: max(6px, var(--bar-top));
     background: var(--bg);
     pointer-events: none;
 }
@@ -584,7 +586,7 @@ label.secondary {
 .opening {
     width: min(100% - 40px, 720px);
     min-height: 358px;
-    margin: calc(66px + env(safe-area-inset-top)) auto 0;
+    margin: calc(66px + var(--bar-top)) auto 0;
     padding: 0;
     overflow: hidden;
     border-radius: 20px;
@@ -668,7 +670,7 @@ dialog.workspace {
     top: 0;
     z-index: 2;
     min-height: 56px;
-    padding: env(safe-area-inset-top) 20px 0;
+    padding: var(--bar-top) 20px 0;
     background: var(--paper);
 }
 .workHeader > :first-child {

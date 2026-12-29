@@ -25,6 +25,9 @@ from study import router as study_router
 
 app = FastAPI()
 app.include_router(study_router)
+if os.getenv("PLANNER_LOCAL") != "1":  # on this Mac, local.py adds the ChatGPT plan connection instead
+    from hosted import router as hosted_router
+    app.include_router(hosted_router)
 
 # "block_times" holds a JSON map of "YYYY-MM-DD_SlotName" → decimal start hour:
 # blocks the user moved off their default window, so the phone and the iPad

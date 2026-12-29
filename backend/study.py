@@ -222,7 +222,8 @@ def exchange(save=None, since=None):
 @router.get("")
 def read_study(response: Response, since: Optional[int] = None):
     response.headers["Cache-Control"] = "private, no-store"
-    return exchange(since=since)
+    # "tutor" tells the page this server can ask ChatGPT itself, with its own API key (hosted.py).
+    return dict(exchange(since=since), tutor=bool(os.getenv("OPENAI_API_KEY", "").strip()))
 
 
 @router.put("")

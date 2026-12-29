@@ -471,7 +471,7 @@ function Dashboard() {
                                             </button>
                                             {lead === 'revise' && swap}
                                             {lead === 'study' && (
-                                                <button className="link" onClick={() => go('Subjects')}>
+                                                <button className="link change" onClick={() => go('Subjects')}>
                                                     Change chapter
                                                 </button>
                                             )}

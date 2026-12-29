@@ -12,6 +12,8 @@ services:
       - DATABASE_URL
       - DATABASE_PATH=/data/progress.db
       - PLANNER_ACCESS_KEY
+      - OPENAI_API_KEY
+      - OPENAI_MODEL
       - ALLOWED_ORIGINS
 
   frontend:

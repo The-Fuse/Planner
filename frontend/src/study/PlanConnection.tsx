@@ -2,24 +2,32 @@ import { useEffect, useRef, useState, ReactNode } from 'react';
 import { Glyph } from './Glyph';
 import { parseRich, parseSpans } from './rich';
 import { readLive } from './live';
+import { server } from './sync';
 
 type Account = { connected: boolean; signedIn: boolean; email?: string };
 export const localPlanner = () => window.location.origin === 'http://127.0.0.1:5173';
 export const personalPlanner = () =>
     typeof document !== 'undefined' &&
     document.querySelector('meta[name="planner-mode"]')?.getAttribute('content') === 'personal';
-export const directTutor = () => localPlanner() || personalPlanner();
-const usage = (
+// The hosted planner, once its server has an OpenAI API key.
+const hostedTutor = () => !localPlanner() && !personalPlanner() && server.tutor;
+export const directTutor = () => localPlanner() || personalPlanner() || hostedTutor();
+const usage = () => hostedTutor() ? (
+    <a className="link" href="https://platform.openai.com/settings/organization/limits" target="_blank" rel="noreferrer">
+        OpenAI limits <Glyph name="external" />
+    </a>
+) : (
     <a className="link" href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">
         ChatGPT settings <Glyph name="external" />
     </a>
 );
 
 async function send(path: string, body?: object) {
-    if (!localPlanner() && !(personalPlanner() && path === 'review'))
+    if (!localPlanner() && !(path === 'review' && directTutor()))
         throw new Error('Manage the tutor on your Mac.');
-    const key = localStorage.getItem('planner-access');
-    const res = await fetch('/api/study/tutor/' + path, {
+    const hosted = hostedTutor();
+    const key = hosted ? server.key : localStorage.getItem('planner-access');
+    const res = await fetch((hosted ? server.url : '/api/study') + '/tutor/' + path, {
         method: 'POST',
         cache: 'no-store',
         redirect: 'error',
@@ -321,7 +329,7 @@ export function PlanReview({
             {sample && <p className="writing">{prompt}</p>}
             {error && (
                 <p role="alert">
-                    {error} {usage}
+                    {error} {usage()}
                 </p>
             )}
             {result && renderReply ? (

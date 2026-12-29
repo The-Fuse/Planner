@@ -15,7 +15,14 @@ Set `PLANNER_ACCESS_KEY` and the existing `DATABASE_URL` in the environment, the
 
 ## ChatGPT across your personal devices
 
-**Public web deployment.** The regular hosted service never receives ChatGPT credentials. Use Copy study prompt, open ChatGPT on the device with your existing account, send the prompt and paste the complete reply into Use reply. For questions and weekly tests, include the entire structured reply. Only choose Save note if you want to keep the explanation. This works without an API billing account. Direct plan access for a remotely hosted product requires separate eligibility under [OpenAI's integration guide](https://developers.openai.com/siwc/token-sharing-open-source).
+**Public web deployment, with an API key.** The hosted backend asks ChatGPT itself when it has an OpenAI API key. This is billed per use to your OpenAI account and is separate from a ChatGPT plan.
+
+1. In the [OpenAI platform](https://platform.openai.com/api-keys) create a key for the planner. Set a monthly limit under [Limits](https://platform.openai.com/settings/organization/limits) and turn on **Enforce a hard limit**; without it the amount only sends an alert.
+2. On the backend service only, set `OPENAI_API_KEY`. `PLANNER_ACCESS_KEY` must be set too: every request needs it, so nobody else can spend your credit. Never put either in a frontend variable or in git.
+3. Optional: `OPENAI_MODEL` picks another model. The default is `gpt-6.3-astra`.
+4. Redeploy the backend and reopen the app. Questions, feedback and calendar changes then answer in place. Remove `OPENAI_API_KEY` to turn this off.
+
+**Public web deployment, without a key.** Use Copy study prompt, open ChatGPT on the device with your existing account, send the prompt and paste the complete reply into Use reply. For questions and weekly tests, include the entire structured reply. Only choose Save note if you want to keep the explanation. The hosted service never receives ChatGPT sign-in credentials. Direct plan access for a remotely hosted product requires separate eligibility under [OpenAI's integration guide](https://developers.openai.com/siwc/token-sharing-open-source).
 
 **Private Mac deployment.** For direct study actions from your own phone or tablet, the optional personal server keeps inference on the Mac where you signed in. The Mac must be awake and online. Use [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) on a personal network with access limited to your own devices. Check [personal plan eligibility](https://tailscale.com/pricing) first. Keep this separate from the public deployment. Never expose the development server, forward port 8000, enable Funnel, or deploy the Mac credential directory.
 

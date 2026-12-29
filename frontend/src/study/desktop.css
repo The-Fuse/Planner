@@ -2,6 +2,7 @@
    Today, a subject's own page and studying are full paintings; every other page is plain. See docs/design.md. */
 @media (min-width: 900px) {
     :root {
+        --bar-top: env(safe-area-inset-top);
         --side: max(clamp(28px, 3.9vw, 56px), (100vw - 1720px) / 2);
         --on-art: #16302a;
         --mint: #8fdcb5;

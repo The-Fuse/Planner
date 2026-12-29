@@ -7,9 +7,9 @@
     align-items: center;
     justify-content: space-between;
     /* It starts at the screen's edge, over the room the header leaves for the notch, so that is not added twice. */
-    margin-top: calc(-8px - env(safe-area-inset-top));
+    margin-top: calc(-8px - var(--bar-top));
     min-height: 44px;
-    padding: calc(8px + env(safe-area-inset-top)) 0 14px;
+    padding: calc(8px + var(--bar-top)) 0 14px;
     background: var(--bg);
 }
 .schedule .planTop h1 {
