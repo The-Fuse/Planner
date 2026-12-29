@@ -652,9 +652,74 @@ label.secondary {
         transform: translateX(150%);
     }
 }
+/* The plan from last time, shown while the server is asked: a line runs under the painting, and after a moment
+   the green button dims, since it waits for the answer. */
+.updating {
+    display: block;
+    position: relative;
+    height: 3px;
+    margin-top: -3px;
+    overflow: hidden;
+    background: rgba(0, 0, 0, 0.3);
+    animation: openingIn 0.3s 0.4s both;
+}
+.updating::after {
+    content: '';
+    position: absolute;
+    inset: 0 60% 0 0;
+    background: #7fd0a8;
+    animation: openingLine 1.5s ease-in-out infinite alternate;
+}
+main[inert] .primary {
+    animation: waiting 0.3s 0.6s both;
+}
+@keyframes waiting {
+    to {
+        opacity: 0.55;
+    }
+}
+/* Today's shape, on a phone's first open */
+.shape u {
+    display: block;
+    border-radius: 7px;
+    background: linear-gradient(100deg, var(--wash) 30%, var(--wash-2) 48%, var(--wash) 66%) 0 0 / 250% 100%;
+    animation: shimmer 1.4s linear infinite;
+}
+.shape .thumb {
+    background: var(--wash);
+}
+.shape .shapeTime {
+    width: 55px;
+    height: 32px;
+    border-radius: 16px;
+}
+.shape .longWait {
+    display: block;
+    margin-bottom: 14px;
+    color: var(--ink-2);
+    animation: openingIn 0.4s 5s both;
+}
+@keyframes shimmer {
+    from {
+        background-position: 125% 0;
+    }
+    to {
+        background-position: -42% 0;
+    }
+}
+@media (min-width: 900px) {
+    .planner.shape {
+        display: none;
+    }
+}
+@media (max-width: 899px) {
+    .shape + .opening {
+        display: none;
+    }
+}
 .offline {
     text-align: center;
-    padding: 8px;
+    padding: calc(8px + env(safe-area-inset-top)) 8px 8px; /* under the clock */
     border-bottom: 1px solid var(--rule);
     font-size: 0.9375rem;
     color: var(--ink-2);
@@ -715,6 +780,9 @@ dialog.workspace {
     * {
         transition: none !important;
         animation: none !important;
+    }
+    main[inert] .primary {
+        opacity: 0.55;
     }
 }
 

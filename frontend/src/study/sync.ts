@@ -1,10 +1,11 @@
 import { State, initial, key, schema } from './model';
 
 type Status = 'loading' | 'synced' | 'saving' | 'offline' | 'conflict' | 'locked' | 'invalid' | 'setup';
-type Snapshot = { s: State; status: Status; ready: boolean; differences?: string[]; canMerge?: boolean };
+type Snapshot = { s: State; status: Status; ready: boolean; copy?: boolean; differences?: string[]; canMerge?: boolean };
 type Pending = { state: State; revision: number; mutation: string };
 const authKey = 'planner-access';
 const pendingKey = 'planner-unsent-v1';
+const copyKey = 'planner-copy-v1';
 const get = (k: string) => {
     try {
         return localStorage.getItem(k);
@@ -19,6 +20,34 @@ function put(k: string, value: string | null) {
     } catch {
         /* still save to server */
     }
+}
+// The plan as this device last had it, so the next open starts on it while the server is asked. It is only shown:
+// nothing can be changed or saved until the server's plan is in. Edits still unsent count as the latest.
+export function lastCopy(): State | undefined {
+    for (const k of [pendingKey, copyKey]) {
+        try {
+            const raw = JSON.parse(get(k) || 'null');
+            const found = raw && schema.safeParse(k === pendingKey ? raw.state : raw).data;
+            if (found) return found;
+        } catch {
+            /* an unreadable copy is the same as none */
+        }
+    }
+}
+export function keepCopy(sync: StudySync) {
+    let kept: State | undefined;
+    return sync.subscribe(() => {
+        const { s, status, ready } = sync.snapshot();
+        if (status === 'locked') {
+            kept = undefined;
+            put(copyKey, null); // this device may no longer see the plan
+        } else if (ready && status === 'synced' && s !== kept) {
+            kept = s;
+            const text = JSON.stringify(s);
+            put(copyKey, null);
+            if (text.length < 1500000) put(copyKey, text); // leave room for edits not yet sent
+        }
+    });
 }
 export function download(s: State) {
     const a = document.createElement('a');
@@ -78,7 +107,12 @@ export class StudySync {
     setEditing(value: boolean) {
         this.editing = value;
     }
-    constructor(private endpoint: string) {}
+    constructor(
+        private endpoint: string,
+        copy?: State,
+    ) {
+        if (copy) this.view = { s: copy, status: 'loading', ready: false, copy: true };
+    }
     snapshot = () => this.view;
     subscribe = (listener: () => void) => {
         this.listeners.add(listener);
@@ -238,7 +272,7 @@ export class StudySync {
                     : schema.safeParse(result.state).data;
             if (!parsed) throw 'invalid';
             this.revision = result.revision;
-            this.notify({ s: parsed, ready: true, status: 'synced' });
+            this.notify({ s: parsed, ready: true, copy: false, status: 'synced' });
             if (!this.restored) {
                 this.restored = true;
                 const unsent = get(pendingKey);
@@ -277,7 +311,7 @@ export class StudySync {
         this.revision = -1;
         this.editing = false;
         this.migrating = false;
-        this.notify({ status: 'loading', ready: false });
+        this.notify({ status: 'loading', ready: false, copy: false });
         return this.refresh();
     };
     connect = () => {

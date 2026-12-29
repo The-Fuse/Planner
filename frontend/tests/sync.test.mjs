@@ -10,7 +10,7 @@ const { outputFiles } = await build({
     write: false,
     format: 'esm',
 });
-const { StudySync } = await import(
+const { StudySync, keepCopy, lastCopy } = await import(
     'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
 );
 const original = globalThis.fetch;
@@ -123,4 +123,49 @@ test('identical writes from two tabs reconcile without replacing newer work', as
     await b.flush();
     assert.deepEqual(b.snapshot().differences, ['weekday']);
     assert.equal(db.state.weekday, 45);
+});
+
+test('the next open starts on the last plan, which cannot be changed until the server answers', async () => {
+    const a = new StudySync('/api/study');
+    keepCopy(a);
+    await a.refresh();
+    a.update({ weekday: 90 });
+    await a.flush();
+    db = { revision: db.revision + 1, state: { ...db.state, weekday: 45 } }; // another device since
+    const b = new StudySync('/api/study', lastCopy());
+    keepCopy(b);
+    assert.equal(b.snapshot().s.weekday, 90);
+    assert.equal(b.snapshot().ready, false);
+    b.update({ weekday: 10 });
+    await b.flush();
+    assert.equal(db.state.weekday, 45);
+    await b.refresh();
+    assert.equal(b.snapshot().s.weekday, 45);
+    assert.equal(b.snapshot().ready, true);
+    assert.equal(lastCopy().weekday, 45);
+});
+test('the copy shows unsent edits, survives being offline and goes when the key is refused', async () => {
+    const a = new StudySync('/api/study');
+    keepCopy(a);
+    await a.refresh();
+    online = false;
+    a.update({ weekend: 15 });
+    await a.flush();
+    assert.equal(lastCopy().weekend, 15);
+    const b = new StudySync('/api/study', lastCopy());
+    keepCopy(b);
+    await b.refresh();
+    assert.equal(b.snapshot().status, 'offline');
+    assert.equal(b.snapshot().s.weekend, 15);
+    online = true;
+    await b.refresh();
+    assert.equal(db.state.weekend, 15);
+    globalThis.fetch = async () => new Response('', { status: 401 });
+    const c = new StudySync('/api/study', lastCopy());
+    keepCopy(c);
+    await c.refresh();
+    assert.equal(c.snapshot().status, 'locked');
+    assert.equal(lastCopy(), undefined);
+    cache.set('planner-copy-v1', '{broken');
+    assert.equal(lastCopy(), undefined);
 });

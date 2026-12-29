@@ -3,7 +3,7 @@
 @media (min-width: 900px) {
     :root {
         --bar-top: env(safe-area-inset-top);
-        --top: 52px; /* above every top bar, which is 54px tall */
+        --top: 62px; /* above every top bar, which is 54px tall */
         --below: 24px; /* and under it, before the page starts */
         --side: max(clamp(28px, 3.9vw, 56px), (100vw - 1720px) / 2);
         --on-art: #16302a;
@@ -119,6 +119,11 @@
     }
     .daily .now > .cover {
         animation: none; /* it is already there from opening */
+    }
+    .updating {
+        position: fixed;
+        inset: 0 0 auto;
+        margin: 0;
     }
     .opening {
         position: fixed;
@@ -486,13 +491,7 @@
         line-height: 1.3;
     }
     .schedule .planPages {
-        right: 8px;
-        bottom: 10px;
-        padding: 4px 8px;
-        border-radius: 8px;
-        color: var(--ink);
-        background: color-mix(in srgb, var(--bg) 78%, transparent);
-        font-size: 0.75rem;
+        font-size: 0.8125rem;
     }
     .schedule .planOff {
         display: grid;
@@ -816,6 +815,7 @@
     dialog.runPanel .runTop {
         flex-direction: row-reverse;
         min-height: 72px;
+        padding-block: 0;
         padding-right: 16px;
     }
     dialog.runPanel .runTop .icon {
@@ -1008,7 +1008,7 @@
         width: min(760px, 100% - 2 * var(--side));
     }
     dialog .workHeader {
-        padding: 14px var(--side) 0;
+        padding: 24px var(--side) 0;
     }
     dialog .workHeader > .icon {
         margin: 0;
@@ -1022,8 +1022,9 @@
         isolation: isolate;
         --half: 470px;
         --lid: max(28px, (100dvh - 940px) / 2); /* a tall screen shows more painting, not an emptier sheet */
+        --head: calc(var(--lid) + 10px); /* a little more above the sheet than below it */
         --edge: calc(50% - min(var(--half), 50% - var(--side)));
-        grid-template: calc(var(--lid) + 72px) auto minmax(0, 1fr) auto var(--lid) / min(940px, 100%);
+        grid-template: calc(var(--head) + 72px) auto minmax(0, 1fr) auto var(--lid) / min(940px, 100%);
         justify-content: center;
         padding: 0 var(--side);
         overflow: clip;
@@ -1032,7 +1033,7 @@
     dialog .focus::before {
         content: '';
         position: absolute;
-        inset: var(--lid) var(--edge);
+        inset: var(--head) var(--edge) var(--lid);
         z-index: -1;
         border-radius: 26px;
         background: var(--paper);
@@ -1058,7 +1059,7 @@
     /* The sheet's own top row: back and the chapter, the steps, the time. */
     dialog .stageTop {
         position: absolute;
-        inset: var(--lid) var(--edge) auto;
+        inset: var(--head) var(--edge) auto;
         height: 72px;
         padding: 0 24px 0 20px;
         border-bottom: 1px solid var(--rule);
@@ -1095,7 +1096,7 @@
     dialog .mcqRound .bigAsk {
         position: absolute;
         z-index: 1;
-        top: var(--lid);
+        top: var(--head);
         left: calc(var(--edge) + 70px);
         display: flex;
         align-items: center;
@@ -1120,7 +1121,7 @@
     dialog .bars {
         position: absolute;
         z-index: 1;
-        top: calc(var(--lid) + 14px);
+        top: calc(var(--head) + 14px);
         left: 50%;
         gap: 2px;
         margin: 0;
@@ -1257,8 +1258,8 @@
         width: min(880px, 100% - 2 * var(--side));
     }
     .runTop {
-        min-height: 88px;
-        padding: 0;
+        min-height: 98px;
+        padding: 10px 0 0;
     }
     .runTop .icon {
         width: 46px;

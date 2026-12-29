@@ -35,14 +35,14 @@ Chapters, on a phone, is the painting, the strip and plain rows in book order. A
 
 Notes are for reading, so they use a book face (`--read`) with a thin grey line beside each note, the same on the chapter page and the Notes page. On a phone a chapter's page has no painting: its name and pages sit in the top bar and the notes start right under it. They are shown exactly as saved: no labels, bullets or bold added. Recall sits at the top right and nothing else floats over the text. Mistakes never shows the earlier wrong choice.
 
-Opening the app starts on the painting Today last showed, in the place Today will show it, with a thin moving line. Its words come only when there is a real wait.
+Opening the app shows the plan as this device last had it, at once. A thin line runs under the painting while the server is asked, and the green button dims if that takes a moment, because nothing can be started or changed until the server's plan is in. The three tabs can be read meanwhile. The first open on a device has no copy: a phone shows Today's own shape, and a wide screen the painting Today last showed. Words come only when there is a real wait.
 
 ## Desktop
 
 Everything from 900 px up is in `desktop.css`; nothing in it touches the phone. `useWide` (`wide.ts`) is for the few places where the markup differs.
 
 - **Today** is the painting, full screen: the menu at the top centre, the week on the left, the day's length on the right, the next step at the bottom left and the day's posters at the bottom right. A finished poster is ticked and faded.
-- **Plan and Subjects** are plain pages without a painting. The menu shows only on Today, Plan and Subjects. Whatever a page keeps at its top (title, week, buttons) sits on the menu's own line, 52 px from the edge (`--top`), and the page starts 24 px under it (`--below`).
+- **Plan and Subjects** are plain pages without a painting. The menu shows only on Today, Plan and Subjects. Whatever a page keeps at its top (title, week, buttons) sits on the menu's own line, 62 px from the edge (`--top`), and the page starts 24 px under it (`--below`).
 - **A subject** stays on one page. Its chapters are always open on the left, with the phone's strip, days, minutes, ticks and “Fading”; the search icon there looks only in this book. On the right are the book's notes, with its mistakes under them; each shows only when there is something in it. A chapter, or a run through the mistakes, takes the right side until it is closed. Escape closes the last one opened. The next chapter and its green button are one line along the bottom.
-- **Studying** is one sheet over the painting with its own top row. From 1200 px it has two columns: the question and what goes with it on the left, the work on the right. Notes are written on the sheet itself, with a line above them and no box. On a big monitor the sheet and its words both grow.
+- **Studying** is one sheet over the painting with its own top row. It has 10 px more painting above it than below. From 1200 px it has two columns: the question and what goes with it on the left, the work on the right. Notes are written on the sheet itself, with a line above them and no box. On a big monitor the sheet and its words both grow.
 - **Small choices** (the day's length, changing the plan, a subject's menu) drop down from the button that opened them, never in the middle of the screen.
