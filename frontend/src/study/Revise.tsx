@@ -8,6 +8,7 @@ import { words } from './Coach';
 import { CheckedCopy, liveCopy } from './CheckedCopy';
 import { soFar } from './live';
 import { Glyph } from './Glyph';
+import { KeepText } from './KeepText';
 import { PlayCard, SaveNote } from './Lab';
 import { McqText, Statements } from './McqText';
 import { PromptBox } from './Tutor';
@@ -757,7 +758,9 @@ export function McqRound({
                                                         <dd>{c.options[c.correct]}</dd>
                                                     </div>
                                                 </dl>
-                                                <FeedbackText text={c.why} />
+                                                <KeepText topic={c.topic}>
+                                                    <FeedbackText text={c.why} />
+                                                </KeepText>
                                             </div>
                                         </details>
                                     );

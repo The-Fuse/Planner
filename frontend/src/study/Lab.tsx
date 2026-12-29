@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Glyph } from './Glyph';
-import { Topic, label, PracticeCard } from './model';
+import { KeepText } from './KeepText';
+import { Topic, PracticeCard } from './model';
 import { availablePapers } from './exam';
 import { WordCount } from './Coach';
 import { FeedbackText, Responses } from './PlanConnection';
@@ -19,11 +20,13 @@ export function SaveNote({
     topic,
     title,
     text,
+    idea,
     small = false,
 }: {
     topic: Topic;
     title: string;
     text: string;
+    idea?: string; // a drawn idea, so the note looks the same
     small?: boolean; // the icon alone
 }) {
     const { s } = usePlan();
@@ -39,7 +42,7 @@ export function SaveNote({
             disabled={saved || text.length > 25000}
             onClick={() =>
                 sync.update({
-                    notes: [{ topic, title: title.slice(0, 300), date: localToday(), text }, ...s.notes],
+                    notes: [{ topic, title: title.slice(0, 300), date: localToday(), text, ...(idea && { idea }) }, ...s.notes],
                 })
             }
         >
@@ -79,25 +82,13 @@ export function storeCard(next: PracticeCard) {
     const cards = sync.snapshot().s.cards;
     sync.update({ cards: [next, ...cards.filter((c) => c.id !== next.id)] });
 }
-// A saved question keeps its answer and explanation with it.
-export function cardNote(card: PracticeCard) {
-    const paper = card.kind === 'paper';
-    return [
-        card.original?.trim() || card.question,
-        ...card.options.map((opt, i) => 'ABCD'[i] + '. ' + opt),
-        paper ? card.response : 'Answer · ' + card.options[card.correct],
-        card.why,
-        card.source.match(/\b(?:19|20)\d\d\b/)?.[0],
-    ]
-        .filter(Boolean)
-        .join('\n\n');
-}
 export function PlayCard({
     card: stored,
     fromBank = false,
     bare = false,
     next,
     finish,
+    last = 'Done',
     dock,
 }: {
     card: PracticeCard;
@@ -105,6 +96,7 @@ export function PlayCard({
     fromBank?: boolean;
     next?: () => void;
     finish?: () => void; // the way out when nothing comes next
+    last?: string; // and what its button says
     dock?: HTMLElement | null; // the bar at the bottom of the page, where the buttons then live
 }) {
     // Browsing a review must neither reveal its key nor erase the previous attempt.
@@ -121,19 +113,8 @@ export function PlayCard({
     const year = card.source?.match(/\b(?:19|20)\d\d\b/)?.[0] ?? '';
     const right = card.chosen === card.correct;
     const question = card.original?.trim() || card.question;
-    const note = cardNote(card);
-    // In the bar, save keeps to the left: the right is where Next is tapped again and again.
-    const save = (
-        <SaveNote
-            small
-            topic={card.topic}
-            title={paper ? 'PYQ · ' + year : 'Prelims · ' + (card.focus || label(card.topic))}
-            text={note}
-        />
-    );
     const actions = (
         <>
-            {dock && save}
             {/* An answered MCQ has shown its key; it comes back on its own day. A paper answer can be redone. */}
             {paper && !right && (
                 <button className="link" onClick={() => setBlind(true)}>
@@ -142,10 +123,9 @@ export function PlayCard({
             )}
             {(next || finish) && (
                 <button className="primary" onClick={next ?? finish}>
-                    {next ? 'Next question' : 'Done'} <Glyph name={next ? 'next' : 'done'} />
+                    {next ? 'Next question' : last} <Glyph name={next || last !== 'Done' ? 'next' : 'done'} />
                 </button>
             )}
-            {!dock && save}
         </>
     );
     return (
@@ -261,8 +241,12 @@ export function PlayCard({
                             <b>{paper ? (right ? 'Reviewed' : 'Try again') : right ? 'Correct' : 'Not quite'}</b>
                             {card.due && <small>Back {format(parseISO(card.due), 'd MMM')}</small>}
                         </p>
-                        {!paper && <FeedbackText text={card.why} />}
-                        {!paper && <FullWhy card={card} save={(why) => storeCard({ ...card, why })} />}
+                        {!paper && (
+                            <KeepText topic={card.topic}>
+                                <FeedbackText text={card.why} />
+                                <FullWhy card={card} save={(why) => storeCard({ ...card, why })} />
+                            </KeepText>
+                        )}
                     </div>
                     {dock ? createPortal(actions, dock) : <div className="go">{actions}</div>}
                 </>

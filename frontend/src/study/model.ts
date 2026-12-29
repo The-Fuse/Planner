@@ -122,7 +122,7 @@ const practiceCard = choice
     })
     .refine((c) => (c.kind === 'mcq' ? c.options.length === 4 : c.options.length === 0));
 export type PracticeCard = z.infer<typeof practiceCard>;
-const studyNote = z.object({ topic, date, title: z.string().min(1).max(300), text });
+const studyNote = z.object({ topic, date, title: z.string().min(1).max(300), text, idea: text.optional() });
 const passage = z.object({
     id: z.string().min(1).max(100),
     topic,

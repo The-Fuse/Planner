@@ -69,7 +69,8 @@ test('notes keep their order, drop repeats and set a saved question apart', () =
     assert.equal(rest.length, 0);
     assert.deepEqual(group.notes.map((n) => n.text), ['Led by Sidhu', 'Kanhu too', 'Two', 'Short.']);
     assert.equal(m.cue(group.notes[2]), 'Who led it?');
-    assert.equal(m.cue(group.notes[3]), 'In short');
+    assert.equal(group.notes[3].title, undefined); // a summary reads like any other note
+    assert.equal(m.cue({ id: 'x', text: '- **Scarcity** forces a choice' }), 'Scarcity forces\u00a0…');
     assert.equal(m.cue({ id: '', text: 'The Prime Minister is the real head.' }), 'The Prime Minister\u00a0…');
     assert.equal(m.cue({ id: '', text: 'Sovereignty' }), '…');
 });
@@ -92,4 +93,28 @@ test('a missed question leaves after three right answers on its own days', () =>
     assert.equal(list(c, '2027-01-08'), 0);
     assert.equal(m.returns('2026-12-29', day), 'tomorrow');
     assert.equal(m.returns('2026-12-31', day), 'in 3 days');
+});
+
+test('a saved idea keeps its drawing beside its words', () => {
+    const idea = '{"idea":"Seeing is enough."}';
+    const s = { ...initial, notes: [{ topic: first, date: day, title: 'Why?', text: 'Seeing', idea }] };
+    assert.deepEqual(m.chapterNotes(s, first), [{ id: 'saved/0', title: 'Why?', text: 'Seeing', idea }]);
+});
+test('deleting a note removes only that note, and a carried line never returns', () => {
+    let s = read(initial, first, first.start, first.end, '2026-12-20', '- Led by Sidhu\nKanhu too');
+    s = { ...s, ...recalled(s, first, day, true) };
+    s = { ...s, notes: ['New', 'Old'].map((text) => ({ topic: first, date: day, title: m.picked, text })) };
+    const texts = () => m.chapterNotes(s, first).map((n) => n.text);
+    const cut = (text) => (s = { ...s, ...m.withoutNote(s, first, m.chapterNotes(s, first).find((n) => n.text === text).id) });
+    assert.deepEqual(texts(), ['Led by Sidhu', 'Kanhu too', 'Old', 'New']);
+    cut('Old');
+    assert.deepEqual(texts(), ['Led by Sidhu', 'Kanhu too', 'New']);
+    cut('Led by Sidhu');
+    assert.deepEqual(texts(), ['Kanhu too', 'New']);
+    s = { ...s, ...recalled(s, first, day, true) };
+    assert.deepEqual(texts(), ['Kanhu too', 'New']);
+});
+test('a piece cut from an explanation is a plain note, with no title', () => {
+    const s = { ...initial, notes: [{ topic: first, date: day, title: m.picked, text: 'One line\nAnother' }] };
+    assert.deepEqual(m.chapterNotes(s, first), [{ id: 'saved/0', title: undefined, text: 'One line\nAnother' }]);
 });

@@ -1,5 +1,5 @@
 // One book in order: its strip and its rows, which a wide screen keeps on the left, and the phone's own page.
-import { ReactNode, RefObject, useEffect, useRef, useState } from 'react';
+import { RefObject, useEffect, useRef, useState } from 'react';
 import { addDays, format, parseISO } from 'date-fns';
 import { Glyph } from './Glyph';
 import { Held, chapterNotes, findNotes, mistakes } from './memory';
@@ -228,7 +228,7 @@ export function NotesFound({
     );
 }
 
-// The phone's page: the painting, the strip that slides through the book, then every chapter with its days and how long it takes, or what it left behind.
+// The phone's list: the strip that slides through the book, then every chapter with its days and how long it takes, or what it left behind.
 export function Chapters({
     s,
     day,
@@ -236,64 +236,49 @@ export function Chapters({
     rows,
     days,
     current,
-    place,
+    opening,
     look,
     setLook,
     pick,
-    action,
 }: {
     s: State;
     day: string;
     subject: Subject;
     rows: Held[];
     days: Record<string, [string, string]>;
-    current?: Topic; // the chapter the button is for
-    place: ReactNode;
+    current?: string; // the chapter that comes next
+    opening: boolean; // the book was just opened, rather than its tab chosen again
     look?: string; // the search, which takes the painting's place while it is open
     setLook: (x?: string) => void;
     pick: (topic: Topic) => void;
-    action?: { label: string; run: () => void };
 }) {
     const list = useRef<HTMLUListElement>(null);
     // Far into a long book, open at the chapter to do now. Coming back from a chapter keeps the place.
     useEffect(() => {
-        if (look !== undefined) return;
+        if (!opening || look !== undefined) return;
         const row = list.current?.querySelector('[aria-current]')?.getBoundingClientRect();
-        if (row && !window.scrollY && row.bottom > window.innerHeight - 120)
+        if (row && !window.scrollY && row.bottom > window.innerHeight - 40)
             window.scrollTo(0, row.top - window.innerHeight / 3);
     }, []);
     const searching = look !== undefined;
     const { found, inNotes } = findInBook(s, subject, look);
     return (
-        <div className="subject chapterBook">
-            {look !== undefined ? (
+        <>
+            {look !== undefined && (
                 <div className="pageBar">
                     <h1 className="unseen">{names[subject]}</h1>
                     <BookSearch {...{ subject, look, setLook }} />
                 </div>
-            ) : (
-                place
             )}
             {!searching && rows.length > 1 && <BookSlider {...{ rows, list }} />}
             <ul className="chapterDays" ref={list}>
                 <ChapterRows
                     {...{ s, day, subject, days, pick }}
                     rows={found ? rows.filter((h) => found.has(h.topic.id)) : rows}
-                    current={current?.id}
+                    current={current}
                 />
             </ul>
             {found && <NotesFound {...{ found, inNotes, pick }} />}
-            {action && !searching && (
-                <div className="chapterDock">
-                    <button
-                        className="primary"
-                        aria-label={current && action.label + ', ' + brief(current)}
-                        onClick={action.run}
-                    >
-                        {action.label} <Glyph name="next" />
-                    </button>
-                </div>
-            )}
-        </div>
+        </>
     );
 }

@@ -83,18 +83,8 @@ export function Connection({ children }: { children: ReactNode }) {
     const retry = () => void sync.retry();
     // Coming back from the ChatGPT sign-in opens a sheet that needs the real plan.
     const showCopy = copy && !new URLSearchParams(location.search).has('tutor');
-    if (!ready && showCopy && (status === 'loading' || status === 'offline'))
-        return (
-            <>
-                {status === 'offline' && (
-                    <div className="offline" role="alert">
-                        Can’t reach your planner. This is your last copy. <button onClick={retry}>Retry</button>
-                    </div>
-                )}
-                {children}
-            </>
-        );
-    if (!ready && status === 'loading')
+    const copied = !ready && showCopy && (status === 'loading' || status === 'offline');
+    if (!ready && !copied && status === 'loading')
         return (
             <>
                 <Shape />
@@ -151,7 +141,7 @@ export function Connection({ children }: { children: ReactNode }) {
                 </button>
             </>
         ) : null;
-    if (!ready)
+    if (!ready && !copied)
         return (
             <main className="panel gate plannerGate">
                 <Cover subject="Geography" />
@@ -168,6 +158,12 @@ export function Connection({ children }: { children: ReactNode }) {
         );
     return (
         <>
+            {/* One place for the page, copy or not, so it stays as it is when the real plan comes in. */}
+            {copied && status === 'offline' && (
+                <div className="offline" role="alert">
+                    Can’t reach your planner. This is your last copy. <button onClick={retry}>Retry</button>
+                </div>
+            )}
             {children}
             {content && <Modal title="Resume sync">{content}</Modal>}
         </>

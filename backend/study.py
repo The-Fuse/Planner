@@ -100,6 +100,7 @@ class StudyNote(BaseModel):
     date: date
     title: constr(min_length=1, max_length=300)
     text: Text
+    idea: Optional[Text] = None  # the drawn idea behind the text, as the page's own JSON
 
 
 class PracticeCard(BaseModel):

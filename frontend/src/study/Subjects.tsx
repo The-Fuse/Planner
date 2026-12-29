@@ -7,7 +7,7 @@ import { Glyph } from './Glyph';
 import { Modal } from './Session';
 import { Mistakes } from './Mistakes';
 import { PastTests, PastWork } from './Past';
-import { BookSearch, BookSlider, ChapterRows, Chapters, FreshnessStrip, NotesFound, findInBook } from './Chapters';
+import { BookSearch, BookSlider, ChapterRows, Chapters, NotesFound, findInBook } from './Chapters';
 import { ChapterNotesText, Notes, RecallToggle, chapterLine } from './Notes';
 import { Held, chapterNotes, findNotes, held, mistakes, subjectNotes } from './memory';
 import { unfinished } from './learning';
@@ -26,20 +26,20 @@ import {
     findChapters,
     label,
     names,
-    pages,
-    clock,
     bookDates,
     pickQuick,
-    reviseMinutes,
     revisionQueue,
     position,
     revisable,
     suggest,
 } from './model';
+import { useSwipe } from './swipe';
 import { useWide } from './wide';
 import './subjects.css';
 import './memory.css';
 
+const tabs = ['Chapters', 'Notes', 'Mistakes'] as const;
+type Tab = (typeof tabs)[number];
 export type Actions = {
     choose: (topic: Topic) => void; // make it today's chapter
     start?: (topic: Topic) => void; // read it now
@@ -52,7 +52,6 @@ export type Actions = {
 const range = (t: Topic) => (t.starter ? '' : t.start + '–' + t.end);
 const chapters = (n: number) => n + (n === 1 ? ' chapter' : ' chapters');
 const threeSteps = (x: Subject) => (revisable as readonly Subject[]).includes(x);
-const reviseTime = (t: Topic) => clock(threeSteps(t.subject) ? reviseMinutes(t) : 10);
 
 // The day a book is due to end, as the calendar has it.
 const endDate = (iso: string, short = false) => format(parseISO(iso), short ? 'd MMM' : 'd MMMM');
@@ -126,7 +125,7 @@ export function Subjects({
     const { ends, days } = useMemo(() => bookDates(s, day, today), [s, day, today.due, today.test]);
     const actions = { ...given, start: given.start ?? given.choose };
     const [subject, setSubject] = useState<Subject>();
-    const [view, setView] = useState<'home' | 'chapters' | 'notes'>('home');
+    const [tab, setTab] = useState<Tab>('Chapters'); // a phone's subject page, kept while a chapter is open
     const [topic, setTopic] = useState<Topic>();
     const [picked, pick] = useState<Topic>(); // the chapter open beside the list on a wide screen
     const wide = useWide();
@@ -156,7 +155,6 @@ export function Subjects({
             if (!wide) return setTopic(t);
             endSearch();
             setSubject(t.subject);
-            setView('home');
             pick(t);
         });
     }
@@ -186,7 +184,7 @@ export function Subjects({
                                         endSearch();
                                         setSubject(x);
                                         pick(undefined);
-                                        setView('home');
+                                        setTab('Chapters');
                                     })
                                 }
                             />
@@ -277,50 +275,28 @@ export function Subjects({
                 )}
             </div>
         );
-    const next = subject && decide(s, day, subject, actions);
     if (subject)
         return (
             <div className="subjects within">
-                {view === 'chapters' && !wide ? (
-                    <Chapters
-                        {...{ s, day, subject, days }}
-                        rows={held(s, subject, day)}
-                        current={next?.where ?? next?.reads}
-                        place={
-                            <Place
-                                subject={subject}
-                                small={progressLine(s, subject, ends[subject])}
-                                title={names[subject]}
-                                back={() => back(() => setView('home'))}
-                                backTo={'Back to ' + names[subject]}
-                                search={() => into(() => setLook(''))}
-                            />
-                        }
-                        look={look}
-                        setLook={(x) => (x === undefined ? back(() => setLook(x)) : setLook(x))}
-                        pick={(t) => into(() => setTopic(t))}
-                        action={
-                            next?.run && next.action
-                                ? { label: next.action + (next.reads ? ' reading' : ''), run: next.run }
-                                : undefined
-                        }
-                    />
-                ) : view === 'notes' && !wide ? (
-                    <Notes s={s} day={day} subject={subject} back={() => back(() => setView('home'))} />
-                ) : (
-                    <SubjectPage
-                        key={subject}
-                        s={s}
-                        day={day}
-                        subject={subject}
-                        ends={ends[subject]}
-                        back={() => back(() => setSubject(undefined))}
-                        show={(x) => into(() => setView(x))}
-                        {...{ days, picked, pick }}
-                        editGeo={editGeo}
-                        {...actions}
-                    />
-                )}
+                <SubjectPage
+                    key={subject}
+                    s={s}
+                    day={day}
+                    subject={subject}
+                    ends={ends[subject]}
+                    back={() => back(() => setSubject(undefined))}
+                    {...{ days, picked, pick, tab, setTab }}
+                    look={look}
+                    setLook={(x) => {
+                        // Opening and closing the search moves between pages; typing in it does not.
+                        if (x === undefined) back(() => setLook(x));
+                        else if (look === undefined) into(() => setLook(x));
+                        else setLook(x);
+                    }}
+                    visit={(t) => into(() => setTopic(t))}
+                    editGeo={editGeo}
+                    {...actions}
+                />
             </div>
         );
     return (
@@ -349,7 +325,7 @@ function Place({
     title,
     back,
     backTo,
-    search,
+    action,
     more,
 }: {
     subject: Subject;
@@ -357,34 +333,28 @@ function Place({
     title: string;
     back: () => void;
     backTo: string;
-    search?: () => void;
+    action?: ReactNode; // what the open tab offers
     more?: () => void;
 }) {
     const [passed, setPassed] = useState(false);
     const place = useRef<HTMLDivElement>(null);
+    const bar = useRef<HTMLDivElement>(null);
     useEffect(() => {
+        // The bar turns solid as the painting's foot goes under it, notch included.
         const watch = new IntersectionObserver(([x]) => setPassed(!x.isIntersecting), {
-            rootMargin: '-72px 0px 0px',
+            rootMargin: `-${bar.current!.offsetHeight + 1}px 0px 0px`,
         });
         watch.observe(place.current!);
         return () => watch.disconnect();
     }, []);
     return (
         <>
-            <div className={'subjectBar' + (passed ? ' solid' : '')}>
+            <div className={'subjectBar' + (passed ? ' solid' : '')} ref={bar}>
                 <button className="icon" aria-label={backTo} onClick={back}>
                     <Glyph name="back" />
                 </button>
                 <strong aria-hidden="true">{title}</strong>
-                {search && (
-                    <button
-                        className="icon"
-                        aria-label="Search this book"
-                        onClick={search}
-                    >
-                        <Glyph name="search" />
-                    </button>
-                )}
+                {action}
                 {more && (
                     <button className="icon" aria-label="More" onClick={more}>
                         <Glyph name="more" />
@@ -402,73 +372,21 @@ function Place({
     );
 }
 
-// `where` is a chapter to revise, `reads` one to read.
-type Next = { title: string; where?: Topic; reads?: Topic; why: string; action?: string; run?: () => void };
-// The app decides: finish what was left, then what is fading, then the next chapter.
-function decide(
-    s: State,
-    day: string,
-    subject: Subject,
-    { start, revise, resume }: Pick<Required<Actions>, 'start' | 'revise' | 'resume'>,
-): Next | undefined {
-    const rows = held(s, subject, day);
-    const revising = s.revise.includes(subject);
+// The chapter that comes next in a book, marked in its list: what was left, then what is fading, then the next one.
+function upNext(s: State, day: string, subject: Subject): Topic | undefined {
     const left = s.reviewDrafts.find((d) => d.topic.subject === subject);
-    if (left)
-        return {
-            title: brief(left.topic),
-            where: left.topic,
-            why: 'You left this halfway.',
-            action: 'Continue',
-            run: () => resume(left),
-        };
-    const fading = rows
-        .filter((h) => h.grip === 'fading')
-        .sort((a, b) => a.due!.localeCompare(b.due!))[0];
-    if (fading)
-        return {
-            title: brief(fading.topic),
-            where: fading.topic,
-            why: fading.missed ? 'You missed some of this last time.' : 'You’re starting to forget this one.',
-            action: 'Revise · ' + reviseTime(fading.topic),
-            run: () => revise(fading.topic),
-        };
-    const unread = rows.some((h) => position(s, h.topic) <= h.topic.end);
+    if (left) return left.topic;
+    const rows = held(s, subject, day);
+    const [fading] = rows.filter((h) => h.grip === 'fading').sort((a, b) => a.due!.localeCompare(b.due!));
+    if (fading) return fading.topic;
+    // The same chapter Today would revise, or offer to read, in this book.
+    if (s.revise.includes(subject))
+        return rows.some((h) => h.grip === 'new')
+            ? (revisionQueue(s, day).find((x) => x.subject === subject) ?? pickQuick(s, subject, day))
+            : undefined;
     const reading = s.drafts.some((d) => d.topic.subject === subject);
-    if (revising && rows.some((h) => h.grip === 'new')) {
-        // The chapter Today would revise next in this book.
-        const t = revisionQueue(s, day).find((x) => x.subject === subject) ?? pickQuick(s, subject, day);
-        return {
-            title: brief(t),
-            where: t,
-            why: 'You haven’t revised this one yet.',
-            action: 'Revise · ' + reviseTime(t),
-            run: () => revise(t),
-        };
-    }
-    if (!revising && (unread || reading)) {
-        // The chapter Today would offer for this book, so both screens agree on what comes next.
-        const t = suggest({ ...s, rotation: [subject], turn: 0 });
-        const at = position(s, t);
-        const begun = s.drafts.some((d) => d.topic.id === t.id);
-        return {
-            title: brief(t),
-            reads: t,
-            why: t.starter
-                ? 'Next to study.'
-                : at > t.start && at <= t.end
-                  ? 'You’re on page ' + at + '.'
-                  : 'Next in the book, ' + pages(t) + '.',
-            action: begun || (at > t.start && at <= t.end) ? 'Continue' : 'Start',
-            run: () => start(t),
-        };
-    }
-    if (threeSteps(subject) && !revising) return;
-    const soon = rows.filter((h) => h.due).sort((a, b) => a.due!.localeCompare(b.due!))[0];
-    return {
-        title: 'All fresh',
-        why: soon ? `${brief(soon.topic)} comes back on ${format(parseISO(soon.due!), 'd MMM')}.` : '',
-    };
+    if (reading || rows.some((h) => position(s, h.topic) <= h.topic.end))
+        return suggest({ ...s, rotation: [subject], turn: 0 });
 }
 const progressLine = (s: State, subject: Subject, ends?: string) =>
     `${charted(s, subject)} of ${chapters(book(s, subject).length)} ${s.revise.includes(subject) ? 'revised' : 'done'}` +
@@ -479,10 +397,14 @@ function SubjectPage({
     subject,
     ends,
     back,
-    show,
     days,
     picked,
     pick,
+    tab,
+    setTab,
+    look,
+    setLook,
+    visit,
     start,
     revise,
     resume,
@@ -495,7 +417,11 @@ function SubjectPage({
     subject: Subject;
     ends?: string;
     back: () => void;
-    show: (view: 'chapters' | 'notes') => void;
+    tab: Tab;
+    setTab: (tab: Tab) => void;
+    look?: string; // what is searched for in this book, on a phone
+    setLook: (x?: string) => void;
+    visit: (topic: Topic) => void; // opens a chapter's own page, on a phone
     days: Record<string, [string, string]>;
     picked?: Topic;
     pick: (topic?: Topic) => void;
@@ -506,95 +432,94 @@ function SubjectPage({
     const rows = held(s, subject, day);
     const revising = s.revise.includes(subject);
     const canRevise = threeSteps(subject);
-    const count = (grip: Held['grip']) => rows.filter((h) => h.grip === grip).length;
+    const [recall, setRecall] = useState(false);
+    const body = useRef<HTMLDivElement>(null);
+    const opening = useRef(true);
     const notes = subjectNotes(s, subject).reduce((n, c) => n + c.notes.length, 0);
     const missed = mistakes(s, day, subject);
     const setRevise = (on: boolean) =>
         sync.update({ revise: on ? [...s.revise, subject] : s.revise.filter((x) => x !== subject) });
 
-    const next = decide(s, day, subject, { start, revise, resume });
-    const row = (title: string, n: number, open: () => void) => (
-        <button
-            className="partRow"
-            disabled={!n}
-            onClick={open}
-        >
-            <span className="grow">{title}</span>
-            <small>{n || 'None yet'}</small>
-            {n > 0 && <Glyph name="open" />}
-        </button>
+    // Another tab starts at its top, with the painting left as it is: in view, or already scrolled away.
+    function turn(to: Tab) {
+        if (to === tab) return;
+        const over = body.current!.getBoundingClientRect().top - parseFloat(getComputedStyle(body.current!).scrollMarginTop);
+        if (over < 0) window.scrollBy(0, over);
+        opening.current = false;
+        setRecall(false);
+        setTab(to);
+    }
+    const swipe = useSwipe(body, tabs, tab, turn);
+    const counts = { Chapters: 0, Notes: notes, Mistakes: missed.length };
+    const action =
+        tab === 'Chapters' ? (
+            <button className="icon" aria-label="Search this book" onClick={() => setLook('')}>
+                <Glyph name="search" />
+            </button>
+        ) : tab === 'Notes' ? (
+            notes > 0 && <RecallToggle on={recall} set={setRecall} />
+        ) : (
+            missed.length > 1 && (
+                <button
+                    className="icon"
+                    aria-label={'Go through all ' + missed.length}
+                    onClick={() => fix(missed, names[subject])}
+                >
+                    <Glyph name="start" />
+                </button>
+            )
+        );
+    const chapterList = (
+        <Chapters
+            {...{ s, day, subject, days, rows, look, setLook }}
+            current={upNext(s, day, subject)?.id}
+            opening={opening.current}
+            pick={visit}
+        />
     );
+    if (!wide && look !== undefined) return <div className="subject chapterBook">{chapterList}</div>;
     return (
-        <div className="subject">
+        <div className={wide ? 'subject' : 'subject chapterBook'}>
             <Place
                 subject={subject}
                 small={progressLine(s, subject, ends)}
                 title={names[subject]}
                 back={back}
                 backTo="All subjects"
+                action={!wide && action}
                 more={() => setMenu(true)}
             />
-            <div className="subjectLists">
-                {next ? (
-                    <section className="card doNow">
-                        <h2>{next.title}</h2>
-                        {next.why && <p>{next.why}</p>}
-                        {next.where && !next.where.starter && <small className="wide">{chapterLine(next.where)}</small>}
-                        {next.action && (
-                            <button className="primary" onClick={next.run}>
-                                {next.action} <Glyph name="next" />
-                            </button>
-                        )}
-                    </section>
-                ) : (
-                    <section className="card doNow">
-                        <h2>Start revising it?</h2>
-                        <p>You’ve finished this book. One chapter comes back each day.</p>
-                        <button className="primary" onClick={() => setRevise(true)}>
-                            Start revising <Glyph name="next" />
-                        </button>
-                    </section>
-                )}
-                {wide ? (
+            {wide ? (
+                <div className="subjectLists">
                     <Panels
                         {...{ s, day, subject, rows, days, missed, picked, pick }}
-                        next={(next?.where ?? next?.reads)?.id}
+                        next={upNext(s, day, subject)?.id}
                         actions={{ start, revise, resume, fix, ...others }}
                     />
-                ) : (
-                    <section className="card parts">
-                        <button className="partRow chaptersPart" onClick={() => show('chapters')}>
-                            <span className="partTitle">
-                                <span className="grow">Chapters</span>
-                                <Glyph name="open" />
-                            </span>
-                            <FreshnessStrip rows={rows} />
-                            <span className="legend">
-                                {count('fresh') > 0 && (
-                                    <span>
-                                        <i className="grip" data-grip="fresh" />
-                                        {count('fresh')} fresh
-                                    </span>
-                            )}
-                            {count('fading') > 0 && (
-                                <span>
-                                    <i className="grip" data-grip="fading" />
-                                    {count('fading')} fading
-                                </span>
-                            )}
-                            {count('new') > 0 && (
-                                <span>
-                                    <i className="grip" data-grip="new" />
-                                    {count('new')} {revising ? 'to revise' : 'new'}
-                                </span>
-                            )}
-                        </span>
-                    </button>
-                    {row('Notes', notes, () => show('notes'))}
-                    {row('Mistakes', missed.length, () => fix(missed, names[subject]))}
-                </section>
-                )}
-            </div>
+                </div>
+            ) : (
+                <>
+                    <div className="bookTabs" role="group" aria-label="Show">
+                        {tabs.map((x) => (
+                            <button key={x} aria-pressed={x === tab} onClick={() => turn(x)}>
+                                {x}
+                                {counts[x] > 0 && ' ' + counts[x]}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="tabBody" ref={body} {...swipe}>
+                        {tab === 'Chapters' ? (
+                            chapterList
+                        ) : tab === 'Notes' ? (
+                            <Notes {...{ s, day, subject, recall }} />
+                        ) : missed.length ? (
+                            <MissedList missed={missed} open={(c) => fix([c], label(c.topic))} />
+                        ) : (
+                            <p className="none">No mistakes. Questions you get wrong will show here.</p>
+                        )}
+                    </div>
+                </>
+            )}
             {menu && (
                 <Modal title={names[subject]} under=".subjectBar .icon:last-child" close={() => setMenu(false)}>
                     <div className="subjectMenu">
@@ -640,6 +565,36 @@ function SubjectPage({
     );
 }
 
+function MissedList({ missed, open }: { missed: PracticeCard[]; open: (card: PracticeCard) => void }) {
+    return (
+        <ul className="missedList">
+            {missed.map((c) => (
+                <li key={c.id}>
+                    <button onClick={() => open(c)}>
+                        <span className="grow">
+                            <span className="missedAsk">{mcqTitle(c.question)}</span>
+                            <small>{label(c.topic)}</small>
+                        </span>
+                        <Glyph name="open" />
+                    </button>
+                </li>
+            ))}
+        </ul>
+    );
+}
+function Grow({ big, set }: { big: boolean; set: (big: boolean) => void }) {
+    return (
+        <button
+            className="icon"
+            aria-label={big ? 'Make notes smaller' : 'Maximize notes'}
+            title={big ? 'Make smaller' : 'Maximize'}
+            onClick={() => set(!big)}
+        >
+            <Glyph name={big ? 'shrink' : 'grow'} />
+        </button>
+    );
+}
+
 // On a wide screen nothing leaves the page: the chapters stay on the left, with the book's notes over its mistakes beside them.
 // A chapter, or a run through the mistakes, takes the place of those two until it is closed.
 function Panels({
@@ -666,6 +621,7 @@ function Panels({
     actions: Required<Actions>;
 }) {
     const [recall, setRecall] = useState(false);
+    const [big, setBig] = useState(false); // the notes fill the window
     const [run, setRun] = useState<PracticeCard[]>(); // fixed when it starts, so an answer never reshuffles it
     const panel = useRef<HTMLDivElement>(null);
     const list = useRef<HTMLUListElement>(null);
@@ -677,7 +633,7 @@ function Panels({
         pick(t);
     };
     // Escape closes the last thing opened.
-    const close = () => (run ? setRun(undefined) : pick(undefined));
+    const close = () => (big ? setBig(false) : run ? setRun(undefined) : pick(undefined));
     const latest = useRef(close);
     latest.current = close;
     useEffect(() => {
@@ -732,31 +688,33 @@ function Panels({
                         />
                     </section>
                 ) : picked ? (
-                    <section className="sidePanel" aria-label={brief(picked)}>
+                    <section className={big ? 'sidePanel bigPanel' : 'sidePanel'} aria-label={brief(picked)}>
                         <ChapterPage
                             key={picked.id}
                             {...{ s, day, topic: picked, ...actions }}
-                            back={() => pick(undefined)}
-                            fix={setRun}
-                            inside
+                            back={() => {
+                                setBig(false);
+                                pick(undefined);
+                            }}
+                            fix={(cards) => {
+                                setBig(false);
+                                setRun(cards);
+                            }}
+                            inside={<Grow big={big} set={setBig} />}
+                            big={big}
                         />
                     </section>
                 ) : (
                     <>
                         {groups.length > 0 && (
-                            <section className="sidePanel" aria-label="Notes">
+                            <section className={big ? 'sidePanel bigPanel' : 'sidePanel'} aria-label="Notes">
                                 <header>
                                     <h2>Notes</h2>
+                                    <Grow big={big} set={setBig} />
                                     <RecallToggle on={recall} set={setRecall} />
                                 </header>
                                 <div className="panelBody">
-                                    {groups.map(({ topic, notes }) => (
-                                        <ChapterNotesText
-                                            key={topic.id + recall}
-                                            heading
-                                            {...{ s, day, topic, notes, recall }}
-                                        />
-                                    ))}
+                                    <Notes {...{ s, day, subject, recall }} />
                                 </div>
                             </section>
                         )}
@@ -765,25 +723,18 @@ function Panels({
                                 <header>
                                     <h2>Mistakes</h2>
                                     {missed.length > 1 && (
-                                        <button className="recallToggle" onClick={() => setRun(missed)}>
-                                            Go through all {missed.length}
+                                        <button
+                                            className="recallToggle recallIcon"
+                                            aria-label={'Go through all ' + missed.length}
+                                            title={'Go through all ' + missed.length}
+                                            onClick={() => setRun(missed)}
+                                        >
+                                            <Glyph name="start" />
                                         </button>
                                     )}
                                 </header>
                                 <div className="panelBody">
-                                    <ul className="missedList">
-                                        {missed.map((c) => (
-                                            <li key={c.id}>
-                                                <button onClick={() => setRun([c])}>
-                                                    <span className="grow">
-                                                        {mcqTitle(c.question)}
-                                                        <small>{label(c.topic)}</small>
-                                                    </span>
-                                                    <Glyph name="open" />
-                                                </button>
-                                            </li>
-                                        ))}
-                                    </ul>
+                                    <MissedList missed={missed} open={(c) => setRun([c])} />
                                 </div>
                             </section>
                         )}
@@ -803,15 +754,18 @@ function ChapterPage({
     start,
     revise,
     again,
+    resume,
     fix,
     open,
     inside,
+    big = false,
 }: Required<Actions> & {
     s: State;
     day: string;
     topic: Topic;
     back: () => void;
-    inside?: boolean; // in a panel of its subject's page
+    inside?: ReactNode; // in a panel of its subject's page: the button that enlarges it
+    big?: boolean; // enlarged: only the notes, set out as the whole book's are
 }) {
     const [menu, setMenu] = useState<'more' | 'past'>();
     const [recall, setRecall] = useState(false);
@@ -827,6 +781,7 @@ function ChapterPage({
     const lead = canRevise && !(draft && !revising);
     const past =
         s.journal.some((e) => e.topic.id === t.id) || s.cards.some((c) => c.kind === 'paper' && c.topic.id === t.id);
+    const left = s.reviewDrafts.find((d) => d.topic.id === t.id); // a revision not finished
     const read = draft ? 'Continue' : at > t.start ? 'Read on' : 'Start';
     const item = (title: ReactNode, run: () => void) => (
         <button
@@ -872,34 +827,39 @@ function ChapterPage({
             <div className="chapterWork">
                 <header className="sheetHead wide">
                     <div className="grow">
-                        <small>{chapterLine(t)}</small>
-                        <h2>{brief(t)}</h2>
+                        {!big && <small>{chapterLine(t)}</small>}
+                        <h2>{big ? 'Notes' : brief(t)}</h2>
                     </div>
+                    {(notes.length > 0 || big) && inside}
                     {notes.length > 0 && <RecallToggle on={recall} set={setRecall} />}
-                    <button className="icon" aria-label="More" onClick={() => setMenu('more')}>
-                        <Glyph name="more" />
-                    </button>
-                    {inside && (
+                    {!big && (
+                        <button className="icon" aria-label="More" onClick={() => setMenu('more')}>
+                            <Glyph name="more" />
+                        </button>
+                    )}
+                    {inside && !big && (
                         <button className="icon" aria-label="Close" onClick={back}>
                             <Glyph name="close" />
                         </button>
                     )}
                 </header>
                 {notes.length ? (
-                    <ChapterNotesText key={String(recall)} {...{ s, day, topic: t, notes, recall }} />
+                    <ChapterNotesText key={String(recall)} heading={big} {...{ s, day, topic: t, notes, recall }} />
                 ) : (
                     <p className="none">No notes yet. The lines you save while studying will show here.</p>
                 )}
-                <div className="chapterDock">
-                    {missed.length > 0 && (
-                        <button className="mistakesButton" onClick={() => fix(missed, label(t))}>
-                            {missed.length} {missed.length === 1 ? 'mistake' : 'mistakes'}
+                {!big && (
+                    <div className="chapterDock">
+                        {missed.length > 0 && (
+                            <button className="mistakesButton" onClick={() => fix(missed, label(t))}>
+                                {missed.length} {missed.length === 1 ? 'mistake' : 'mistakes'}
+                            </button>
+                        )}
+                        <button className="primary" onClick={() => (left ? resume(left) : (lead ? revise : start)(t))}>
+                            {left ? 'Continue' : lead ? 'Revise' : read} <Glyph name="next" />
                         </button>
-                    )}
-                    <button className="primary" onClick={() => (lead ? revise : start)(t)}>
-                        {lead ? 'Revise' : read} <Glyph name="next" />
-                    </button>
-                </div>
+                    </div>
+                )}
             </div>
             {menu === 'more' && (
                 <Modal title={label(t)} under=".sheetHead .icon" close={() => setMenu(undefined)}>

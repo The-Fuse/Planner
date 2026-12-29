@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { localToday } from '../day';
 import { sync } from './Connection';
 import { Glyph } from './Glyph';
-import { FullWhy, SaveNote, cardNote, storeCard } from './Lab';
+import { KeepText } from './KeepText';
+import { FullWhy, storeCard } from './Lab';
 import { McqText } from './McqText';
 import { FeedbackText } from './PlanConnection';
 import { Modal } from './Session';
@@ -24,6 +25,38 @@ function Dots({ card }: { card: PracticeCard }) {
 }
 const back = (c: PracticeCard, day: string) => (c.due ? 'Back ' + returns(c.due, day) : 'Learned. It’s off your list');
 
+// How a run of questions went, and when each comes back.
+export function RunEnd({ cards, close }: { cards: PracticeCard[]; close: () => void }) {
+    const day = localToday();
+    return (
+        <>
+            <div className="runBody runEnd">
+                <h2>
+                    <strong>
+                        {cards.filter((c) => c.chosen === c.correct).length} of {cards.length}
+                    </strong>
+                    right this time
+                </h2>
+                <ul className="card">
+                    {cards.map((c) => (
+                        <li key={c.id}>
+                            <span className="grow">
+                                <span className="runAsk">{mcqTitle(c.question)}</span>
+                                <small>{back(c, day)}</small>
+                            </span>
+                            <Dots card={c} />
+                        </li>
+                    ))}
+                </ul>
+            </div>
+            <div className="runDock">
+                <button className="primary" onClick={close}>
+                    Done
+                </button>
+            </div>
+        </>
+    );
+}
 export function Mistakes({
     cards,
     title,
@@ -54,7 +87,6 @@ export function Mistakes({
         storeCard(next);
         setDone([...done, next]);
     }
-    const score = done.filter((c) => c.chosen === c.correct).length;
     const run = (
         <div className="run" ref={top}>
             {card ? (
@@ -104,15 +136,17 @@ export function Mistakes({
                                 <p>
                                     <b>{right ? 'Right' : 'Not quite'}</b>
                                 </p>
-                                <FeedbackText text={card.why} />
-                                <FullWhy
-                                    card={card}
-                                    save={(why) => {
-                                        const next = { ...card, why };
-                                        storeCard(next);
-                                        setDone(done.map((c) => (c.id === next.id ? next : c)));
-                                    }}
-                                />
+                                <KeepText topic={card.topic}>
+                                    <FeedbackText text={card.why} />
+                                    <FullWhy
+                                        card={card}
+                                        save={(why) => {
+                                            const next = { ...card, why };
+                                            storeCard(next);
+                                            setDone(done.map((c) => (c.id === next.id ? next : c)));
+                                        }}
+                                    />
+                                </KeepText>
                                 <p className="runBack">
                                     <Dots card={card} /> {back(card, day)}
                                 </p>
@@ -121,12 +155,6 @@ export function Mistakes({
                     </div>
                     {answered && (
                         <div className="runDock">
-                            <SaveNote
-                                small
-                                topic={card.topic}
-                                title={'Prelims · ' + (card.focus || label(card.topic))}
-                                text={cardNote(card)}
-                            />
                             <button className="primary" onClick={() => setI(i + 1)}>
                                 {i + 1 < cards.length ? 'Next question' : 'See result'} <Glyph name="next" />
                             </button>
@@ -134,32 +162,7 @@ export function Mistakes({
                     )}
                 </>
             ) : (
-                <>
-                    <div className="runBody runEnd">
-                        <h2>
-                            <strong>
-                                {score} of {done.length}
-                            </strong>
-                            right this time
-                        </h2>
-                        <ul className="card">
-                            {done.map((c) => (
-                                <li key={c.id}>
-                                    <span className="grow">
-                                        <span className="runAsk">{mcqTitle(c.question)}</span>
-                                        <small>{back(c, day)}</small>
-                                    </span>
-                                    <Dots card={c} />
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                    <div className="runDock">
-                        <button className="primary" onClick={close}>
-                            Done
-                        </button>
-                    </div>
-                </>
+                <RunEnd cards={done} close={close} />
             )}
         </div>
     );

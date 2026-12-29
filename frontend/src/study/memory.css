@@ -1,4 +1,4 @@
-/* Inside a subject: the next step, how fresh each chapter is, its notes, and the questions once missed. */
+/* Inside a subject: how fresh each chapter is, its notes, and the questions once missed. */
 :root {
     --fresh: #2f8a63;
     --fading: #d08a1d;
@@ -12,6 +12,10 @@
         --unread: rgba(238, 242, 239, 0.17);
     }
 }
+/* Sideways is a swipe to the next tab, in swipe.ts */
+:where(main, main *) {
+    touch-action: pan-y pinch-zoom;
+}
 /* The tabs belong to the main screens. Inside a subject the page has the whole screen. */
 .planner:has(.within) nav {
     display: none;
@@ -20,76 +24,12 @@
     .planner:has(.within) main {
         padding-bottom: calc(40px + env(safe-area-inset-bottom));
     }
+    /* A page being swiped never widens the screen. */
+    .planner {
+        overflow-x: clip;
+    }
 }
 
-/* What to do now */
-.subject .doNow {
-    padding: 20px 18px 18px;
-}
-.subject .doNow h2 {
-    font-size: 1.375rem;
-}
-.subject .doNow p {
-    margin: 6px 0 0;
-}
-.subject .doNow .primary {
-    width: 100%;
-    margin-top: 16px;
-}
-.subject .parts {
-    padding: 2px 18px;
-}
-.partRow {
-    display: flex;
-    width: 100%;
-    min-height: 60px;
-    text-align: left;
-}
-.partRow + .partRow {
-    border-top: 1px solid var(--rule);
-}
-.partRow:disabled {
-    opacity: 1;
-}
-.partRow:disabled .grow {
-    color: var(--ink-2);
-}
-.partRow svg {
-    width: 15px;
-    color: var(--ink-2);
-}
-.partRow small {
-    font-variant-numeric: tabular-nums;
-}
-.chaptersPart {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 13px;
-    padding: 18px 0 16px;
-}
-.partTitle {
-    display: flex;
-    align-items: center;
-}
-.legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    font-size: 0.875rem;
-    color: var(--ink-2);
-}
-.legend span {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-.grip {
-    flex: none;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--unread);
-}
 [data-grip='fresh'] {
     background: var(--fresh);
 }
@@ -113,11 +53,7 @@
     background: var(--unread);
 }
 
-/* Chapters and Notes: a bar that stays, then plain rows or text */
-.plainPage {
-    width: min(100%, 680px);
-    margin: 0 auto;
-}
+/* A bar that stays: a chapter's own page, and searching in a book */
 .pageBar {
     position: sticky;
     z-index: 2;
@@ -157,9 +93,29 @@
     position: absolute;
     inset: -4px 0;
 }
+.recallIcon {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    background: none;
+}
+.pageBarRow .recallIcon:last-child {
+    margin-right: -11px;
+}
+.recallIcon svg {
+    width: 22px;
+    height: 22px;
+}
+.recallIcon .glyphDot {
+    fill: currentColor;
+}
+.recallIcon:hover {
+    background: var(--wash);
+}
 .recallToggle[aria-pressed='true'] {
-    background: var(--go);
-    color: var(--on-go);
+    color: var(--go);
 }
 .within .none {
     margin: 24px 0;
@@ -170,9 +126,6 @@
     display: grid;
     gap: 14px;
     font: 1.125rem/1.5 var(--read);
-}
-.plainPage .notesText {
-    padding: 14px 0 20px;
 }
 .notesText header {
     padding: 0;
@@ -198,6 +151,9 @@
     color: var(--ink);
     text-align: left;
     overflow-wrap: anywhere;
+}
+p.note {
+    white-space: pre-line; /* a piece cut from a list keeps its lines */
 }
 .note::before {
     content: '';
@@ -228,6 +184,23 @@
 .noteAsk {
     white-space: pre-line;
 }
+/* An idea keeps the look it had in the session, narrow or wide. */
+.noteIdea {
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    font: 1rem/1.5 var(--sans);
+}
+.noteIdea > * {
+    margin: 0;
+}
+.noteIdea li {
+    animation: none;
+}
+article.noteIdea .idea {
+    font-size: 1.1875rem;
+}
 .note .noteAsk {
     margin-bottom: 4px;
     color: var(--ink-2);
@@ -239,6 +212,57 @@
     text-decoration: underline;
     text-decoration-color: var(--ink-3);
     text-underline-offset: 4px;
+}
+/* Deleting: nothing shows until a note is tapped or pointed at. */
+.noteItem {
+    position: relative;
+    min-width: 0;
+}
+.noteBin {
+    position: absolute;
+    top: -3px;
+    right: 0;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    color: var(--ink-2);
+    background: var(--paper);
+    opacity: 0;
+    pointer-events: none;
+}
+.noteBin svg,
+.noteAct svg {
+    width: 18px;
+    height: 18px;
+}
+.noteBin:focus-visible {
+    opacity: 1;
+}
+@media (hover: hover) and (min-width: 1000px) {
+    .noteBin {
+        right: -28px;
+        width: 28px;
+    }
+    .noteItem:hover .noteBin {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+.noteAct {
+    display: flex;
+    gap: 8px;
+    padding: 10px 0 4px 15px;
+    font: 600 0.9375rem var(--sans);
+}
+.noteAct button {
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 22px;
+    background: var(--wash-2);
+}
+.noteAct .cut {
+    color: var(--alert);
 }
 .noteHidden {
     min-height: 44px;
@@ -288,21 +312,105 @@
     color: var(--go);
 }
 
-/* Every chapter of one book: a shorter painting, plain rows, and the button at the thumb */
-.chapterBook .place {
-    height: calc(190px + var(--bar-top));
+/* One book on a phone: a short painting, then its chapters, notes or mistakes. The name and the tabs stay on top. */
+.chapterBook {
+    --tabs-top: calc(61px + var(--bar-top));
 }
-.chapterBook .place::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(transparent 60%, var(--bg));
+.chapterBook .place {
+    height: calc(200px + var(--bar-top));
 }
 .chapterBook .placeText {
-    bottom: 26px;
+    bottom: 22px;
 }
 .chapterBook .placeText h1 {
-    font-size: 1.5rem;
+    font-size: 1.625rem;
+}
+.bookTabs {
+    position: sticky;
+    z-index: 2;
+    top: var(--tabs-top);
+    display: flex;
+    gap: 26px;
+    margin: 0 -20px;
+    padding: 0 20px;
+    background: var(--bg);
+}
+.bookTabs::after {
+    content: '';
+    position: absolute;
+    inset: auto 20px 0;
+    height: 1px;
+    background: var(--rule);
+}
+.bookTabs button {
+    z-index: 1;
+    height: 50px;
+    padding: 0;
+    border-radius: 0;
+    color: var(--ink-2);
+    background: none;
+    font-size: 1.0625rem;
+    font-weight: 500;
+}
+.bookTabs [aria-pressed='true'] {
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: inset 0 -2px var(--go);
+}
+.tabBody {
+    min-height: calc(100dvh - var(--tabs-top) - 50px - 40px - env(safe-area-inset-bottom));
+    scroll-margin-top: calc(var(--tabs-top) + 50px); /* where its top rests under the tabs */
+}
+.tabBody .notesText {
+    padding: 18px 0 10px;
+}
+.subject .subjectBar .recallIcon {
+    background: rgba(255, 255, 255, 0.86);
+    color: #18211c;
+}
+.subject .subjectBar .recallIcon[aria-pressed='true'] {
+    color: #17694a;
+}
+.subject .subjectBar.solid .recallIcon {
+    background: none;
+    color: var(--ink);
+}
+.subject .subjectBar.solid .recallIcon[aria-pressed='true'] {
+    color: var(--go);
+}
+@media (max-width: 899px) {
+    .missedList {
+        margin: 0;
+        padding: 4px 0 12px;
+        list-style: none;
+    }
+    .missedList li + li {
+        border-top: 1px solid var(--rule);
+    }
+    .missedList button {
+        gap: 14px;
+        width: 100%;
+        min-height: 64px;
+        padding: 12px 0;
+        text-align: left;
+    }
+    .missedList .missedAsk {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        line-height: 1.35;
+    }
+    .missedList small {
+        display: block;
+        margin-top: 3px;
+        font-size: 0.875rem;
+    }
+    .missedList svg {
+        flex: none;
+        width: 15px;
+        color: var(--ink-2);
+    }
 }
 .slider {
     position: relative;
@@ -335,9 +443,9 @@
 .chapterBook .slider {
     position: sticky;
     z-index: 1;
-    top: calc(61px + var(--bar-top));
+    top: calc(var(--tabs-top) + 50px);
     margin: 0 -20px;
-    padding: 8px 20px 10px;
+    padding: 14px 20px 10px;
     background: var(--bg);
 }
 .chapterBook .slider input {
@@ -346,15 +454,12 @@
 }
 .chapterDays {
     margin: 0;
-    padding: 4px 0 96px;
+    padding: 4px 0 12px;
     list-style: none;
 }
-/* Searching inside the book: matches close up, with no button to leave room for */
+/* Searching inside the book: matches close up */
 .chapterBook .pageBar .search {
     margin-bottom: 0;
-}
-.chapterBook:has(.search) .chapterDays {
-    padding-bottom: 12px;
 }
 .chapterBook .sectionTitle {
     margin: 14px 0 2px;

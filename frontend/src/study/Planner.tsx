@@ -1,6 +1,6 @@
 import { sync, usePlan, Connection } from './Connection';
 import { WeeklyTest } from './WeeklyTest';
-import { Mistakes } from './Mistakes';
+import { Mistakes, RunEnd } from './Mistakes';
 import { PassageContext } from './PassageContext';
 import { unfinished, weeklyItems } from './learning';
 import { PlanConnection, localPlanner } from './PlanConnection';
@@ -10,7 +10,7 @@ import { McqPage } from './McqPage';
 import { Week } from './Week';
 import { DayRow, DayTime, Pages, pageRange, pagesOf, reviseKind } from './DayTime';
 import { Change, keepPlanned } from './replan';
-import { CSSProperties, useEffect, useState } from 'react';
+import { CSSProperties, useEffect, useRef, useState } from 'react';
 import { addDays, format, parseISO, startOfWeek } from 'date-fns';
 import { localToday } from '../day';
 import {
@@ -50,6 +50,8 @@ import {
 import { guide } from './questions';
 import { Settings, IndexEditor } from './Library';
 import { Subjects } from './Subjects';
+import { useSwipe } from './swipe';
+import { useWide } from './wide';
 import { Session, Modal } from './Session';
 import { Review, Reread, McqRound } from './Revise';
 import { Glyph } from './Glyph';
@@ -105,8 +107,14 @@ function Dashboard() {
     }, [modal, question]);
     const day = localToday();
     const date = parseISO(day);
+    const [playing, play] = useState('');
+    // The questions answered since Today asked for them, and whether that run is over and shows how it went.
+    const [answered, setAnswered] = useState<string[] | null>(null);
+    const [ended, end] = useState(false);
     const close = () => {
         void sync.flush();
+        setAnswered(null);
+        end(false);
         setPending(undefined);
         selectPassage('');
         setPractice(false);
@@ -160,6 +168,9 @@ function Dashboard() {
         close();
         window.scrollTo(0, 0);
     }
+    // Inside a subject the page has its own tabs, or none.
+    const main = useRef<HTMLElement>(null);
+    const swipe = useSwipe(main, nav, page, go, { still: useWide(), not: ', .within' });
     const minutes = budget(s, date); // the whole day
     // Preserve the chosen session length when the planner day rolls over mid-session.
     const [pending, setPending] = useState<Draft>();
@@ -225,7 +236,6 @@ function Dashboard() {
         if (all) setSlot(t);
     }
 
-    const [playing, play] = useState('');
     const activeCard = s.cards.find((c) => c.id === playing);
     const sourceTopic =
         modal === 'test'
@@ -330,8 +340,21 @@ function Dashboard() {
     const worked = new Set(s.journal.map((e) => e.date));
     const monday = startOfWeek(date, { weekStartsOn: 1 });
     const firstDue = queue[0]?.topic ?? due[0]?.entry.topic;
-    const reviewNow = () =>
-        queue[0] ? practise(queue[0].id) : due[0] && revisit(due[0].entry.topic, cardId(due[0].entry));
+    const reviewNow = () => {
+        if (queue[0]) {
+            setAnswered([]);
+            practise(queue[0].id);
+        } else if (due[0]) revisit(due[0].entry.topic, cardId(due[0].entry));
+    };
+    // The answered question leaves the queue, so the first one left is next.
+    const nextCard = queue.find((c) => c.id !== playing);
+    function onward() {
+        setAnswered((ids) => ids && [...ids, playing]);
+        if (nextCard) practise(nextCard.id);
+        else end(true);
+    }
+    const nextQuestion = nextCard && onward;
+    const result = answered ? onward : undefined;
     const span = (d: Draft) => {
         const chapter = !d.topic.starter && ordinal(d.topic);
         return coords(chapter && 'Chapter ' + chapter, !d.topic.starter && validRange(d) && pagesOf(d));
@@ -462,6 +485,8 @@ function Dashboard() {
                 </div>
             </header>
             <main
+                ref={main}
+                {...swipe}
                 className={page === 'Today' ? 'container daily' : 'container'}
                 aria-busy={!ready}
                 {...(ready ? {} : { inert: '' })}
@@ -676,14 +701,23 @@ function Dashboard() {
                     <WeeklyTest s={s} day={day} close={close} />
                 )}
                 {modal === 'mistakes' && fixing && <Mistakes {...fixing} close={close} />}
-                {modal === 'practice' && activeCard && (activeCard.kind === 'mcq' ? (
+                {modal === 'practice' && ended && (
+                    <Modal full bare title="Result" close={close}>
+                        <div className="run">
+                            <RunEnd
+                                cards={(answered ?? []).flatMap((id) => s.cards.find((c) => c.id === id) ?? [])}
+                                close={close}
+                            />
+                        </div>
+                    </Modal>
+                )}
+                {modal === 'practice' && !ended && activeCard && (activeCard.kind === 'mcq' ? (
                     <McqPage
                         key={activeCard.id}
                         card={activeCard}
                         close={close}
-                        next={
-                            queue[0] && queue[0].id !== activeCard.id ? () => practise(queue[0].id) : undefined
-                        }
+                        next={nextQuestion}
+                        result={result}
                     />
                 ) : (
                     <Modal full title="PYQ practice" close={close}>
@@ -694,11 +728,9 @@ function Dashboard() {
                             key={activeCard.id}
                             card={activeCard}
                             fromBank
-                            next={
-                                queue[0] && queue[0].id !== activeCard.id
-                                    ? () => practise(queue[0].id)
-                                    : undefined
-                            }
+                            next={nextQuestion}
+                            finish={result}
+                            last="See result"
                         />
                     </Modal>
                 ))}

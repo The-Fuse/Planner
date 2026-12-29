@@ -501,7 +501,7 @@ dialog .explainStart small {
 dialog .explainStart svg {
     color: var(--go);
 }
-dialog .pic {
+:is(dialog, article) .pic {
     flex: none;
     display: grid;
     place-items: center;
@@ -527,25 +527,25 @@ dialog .explain.waiting {
 dialog .explain > * {
     margin: 0;
 }
-dialog .idea {
+:is(dialog, article) .idea {
     font-size: 1.375rem;
     font-weight: 600;
     line-height: 1.35;
     letter-spacing: -0.01em;
     text-wrap: pretty;
 }
-dialog :is(.picChain, .picParts) {
+:is(dialog, article) :is(.picChain, .picParts) {
     padding: 26px 18px;
     border-radius: 24px;
     background: var(--go-soft);
 }
-dialog :is(.picChain, .picParts) ol {
+:is(dialog, article) :is(.picChain, .picParts) ol {
     list-style: none;
     display: flex;
     margin: 0;
     padding: 0;
 }
-dialog :is(.picChain, .picParts) li {
+:is(dialog, article) :is(.picChain, .picParts) li {
     position: relative;
     flex: 1;
     display: grid;
@@ -559,18 +559,18 @@ dialog :is(.picChain, .picParts) li {
     text-align: center;
     animation: arrive 0.45s var(--ease) backwards;
 }
-dialog .picText {
+:is(dialog, article) .picText {
     display: grid;
     gap: 4px;
 }
-dialog .picText b {
+:is(dialog, article) .picText b {
     line-height: 1.25;
 }
-dialog .picText small {
+:is(dialog, article) .picText small {
     line-height: 1.35;
     color: var(--ink-2);
 }
-dialog .arrow {
+:is(dialog, article) .arrow {
     position: absolute;
     top: 30px;
     left: 100%;
@@ -579,15 +579,16 @@ dialog .arrow {
     transform: translate(-50%, -50%);
     color: var(--go);
 }
-dialog .arrow small {
+:is(dialog, article) .arrow small {
     position: absolute;
     bottom: 100%;
+    width: max-content;
     max-width: 84px;
     font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.15;
 }
-dialog .picParts figcaption {
+:is(dialog, article) .picParts figcaption {
     width: fit-content;
     margin: 0 auto 26px;
     padding: 10px 20px;
@@ -597,7 +598,7 @@ dialog .picParts figcaption {
     font-weight: 650;
     position: relative;
 }
-dialog .picParts figcaption::after {
+:is(dialog, article) .picParts figcaption::after {
     content: '';
     position: absolute;
     top: 100%;
@@ -606,7 +607,7 @@ dialog .picParts figcaption::after {
     height: 26px;
     background: var(--go);
 }
-dialog .picParts li::before {
+:is(dialog, article) .picParts li::before {
     content: '';
     position: absolute;
     top: 0;
@@ -615,59 +616,59 @@ dialog .picParts li::before {
     height: 2px;
     background: var(--go);
 }
-dialog .picParts li:first-child::before {
+:is(dialog, article) .picParts li:first-child::before {
     left: 50%;
 }
-dialog .picParts li:last-child::before {
+:is(dialog, article) .picParts li:last-child::before {
     right: 50%;
 }
-dialog .picParts li {
+:is(dialog, article) .picParts li {
     padding-top: 14px;
 }
-dialog .picCompare {
+:is(dialog, article) .picCompare {
     display: grid;
     overflow: hidden;
     border-radius: 24px;
     background: var(--go-soft);
 }
-dialog :is(.picHead, .picRow) {
+:is(dialog, article) :is(.picHead, .picRow) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px 20px;
     padding: 14px 20px;
 }
-dialog [data-columns='3'] > :is(.picHead, .picRow) {
+:is(dialog, article) [data-columns='3'] > :is(.picHead, .picRow) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-dialog .picHead {
+:is(dialog, article) .picHead {
     background: var(--go);
     color: var(--on-go);
 }
-dialog .picRow + .picRow {
+:is(dialog, article) .picRow + .picRow {
     border-top: 1px solid var(--rule);
 }
-dialog .picRow > small {
+:is(dialog, article) .picRow > small {
     grid-column: 1 / -1;
     font-weight: 600;
     color: var(--go);
 }
-dialog .picRow p {
+:is(dialog, article) .picRow p {
     margin: 0;
     line-height: 1.4;
 }
-dialog .picRow .who {
+:is(dialog, article) .picRow .who {
     display: none;
 }
-dialog .asides {
+:is(dialog, article) .asides {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 20px;
 }
-dialog .asides p {
+:is(dialog, article) .asides p {
     margin: 0;
     color: var(--ink-2);
 }
-dialog .asides b {
+:is(dialog, article) .asides b {
     display: block;
     color: var(--ink);
 }
@@ -677,12 +678,12 @@ dialog .explainFoot {
     gap: 4px 24px;
 }
 @container (max-width: 560px) {
-    dialog .picChain ol,
-    dialog .picParts ol {
+    :is(dialog, article) .picChain ol,
+    :is(dialog, article) .picParts ol {
         flex-direction: column;
         gap: 26px;
     }
-    dialog :is(.picChain, .picParts) li {
+    :is(dialog, article) :is(.picChain, .picParts) li {
         grid-template-columns: 60px minmax(0, 1fr);
         align-items: center;
         justify-items: start;
@@ -690,7 +691,7 @@ dialog .explainFoot {
         padding: 0;
         text-align: left;
     }
-    dialog .arrow {
+    :is(dialog, article) .arrow {
         top: 100%;
         left: 20px;
         display: flex;
@@ -699,29 +700,29 @@ dialog .explainFoot {
         gap: 30px;
         transform: translateY(2px);
     }
-    dialog .arrow svg {
+    :is(dialog, article) .arrow svg {
         transform: rotate(90deg);
     }
-    dialog .arrow small {
+    :is(dialog, article) .arrow small {
         position: static;
         max-width: none;
         white-space: nowrap;
     }
-    dialog .picParts li::before,
-    dialog .picParts figcaption::after {
+    :is(dialog, article) .picParts li::before,
+    :is(dialog, article) .picParts figcaption::after {
         display: none;
     }
-    dialog .picParts figcaption {
+    :is(dialog, article) .picParts figcaption {
         margin: 0 0 22px;
     }
-    dialog [data-columns='3'] > .picHead {
+    :is(dialog, article) [data-columns='3'] > .picHead {
         display: none;
     }
-    dialog [data-columns='3'] > .picRow {
+    :is(dialog, article) [data-columns='3'] > .picRow {
         grid-template-columns: minmax(0, 1fr);
         gap: 8px;
     }
-    dialog [data-columns='3'] .who {
+    :is(dialog, article) [data-columns='3'] .who {
         display: block;
         font-weight: 650;
     }
@@ -1166,21 +1167,30 @@ dialog .answerDock:empty {
 dialog .answerDock .primary {
     margin-left: auto;
 }
-dialog .answerDock .saveNote {
-    flex: none;
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    background: var(--wash);
-    color: var(--go);
-}
 dialog .saveNote[data-saved] {
     color: var(--go);
     opacity: 1;
 }
-dialog .answerDock .saveNote svg {
-    width: 24px;
-    height: 24px;
+/* Under a piece of selected explanation */
+.keepText {
+    position: fixed;
+    inset: auto;
+    gap: 8px;
+    width: max-content;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 18px 0 14px;
+    border: 0;
+    border-radius: 22px;
+    color: var(--on-go);
+    background: var(--go);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+    font: 600 0.9375rem var(--sans);
+    transform: translateX(-50%);
+}
+.keepText svg {
+    width: 20px;
+    height: 20px;
 }
 dialog .playCard .go {
     gap: 12px 20px;

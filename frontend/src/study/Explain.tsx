@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Glyph } from './Glyph';
 import { soFar } from './live';
+import { KeepText } from './KeepText';
 import { SaveNote } from './Lab';
 import { PromptBox } from './Tutor';
 import { withBook } from './learning';
@@ -62,7 +63,7 @@ function Picture({ value }: { value: NonNullable<Explanation['picture']> }) {
         </figure>
     );
 }
-function Drawn({ value }: { value: Explanation }) {
+export function Drawn({ value }: { value: Explanation }) {
     return (
         <>
             <p className="idea">{value.idea}</p>
@@ -146,14 +147,21 @@ export function Explain({
             </button>
         );
     return (
-        <section className="explain" aria-label="Explanation">
-            <Drawn value={value} />
-            <div className="explainFoot">
-                <button className="link" onClick={request}>
-                    <Glyph name="refresh" /> Another example
-                </button>
-                <SaveNote topic={topic} title={question} text={explanationText(value)} />
-            </div>
-        </section>
+        <KeepText topic={topic}>
+            <section className="explain" aria-label="Explanation">
+                <Drawn value={value} />
+                <div className="explainFoot">
+                    <button className="link" onClick={request}>
+                        <Glyph name="refresh" /> Another example
+                    </button>
+                    <SaveNote
+                        topic={topic}
+                        title={question}
+                        text={explanationText(value)}
+                        idea={JSON.stringify(value)}
+                    />
+                </div>
+            </section>
+        </KeepText>
     );
 }

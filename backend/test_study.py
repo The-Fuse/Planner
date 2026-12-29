@@ -114,7 +114,7 @@ class SyncTests(unittest.TestCase):
         card=dict(id="sample", topic=topic, kind="mcq", focus="Inference",question="Which?",
                   options=["A","B","C","D"],correct=2,why="Example",source="",response="",
                   chosen=1,misses=1,streak=0,due="2026-12-26")
-        note=dict(topic=topic,date="2026-12-25",title="Nyaya",text="Example")
+        note=dict(topic=topic,date="2026-12-25",title="Nyaya",text="Example",idea='{"idea":"Example"}')
         card.update(attemptedOn="2026-12-25", missedOn="2026-12-25")
         passage=dict(topic=topic, title="Inference", text="A premise", id="extract")
         item={"topic":topic, "from":149, "question":"Which?", "check":"Look again",

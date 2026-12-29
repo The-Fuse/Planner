@@ -31,8 +31,10 @@ export function held(s: State, subject: Subject, day: string): Held[] {
 }
 
 // A line the student kept, a saved question with its answer, or a longer saved text.
-export type Note = { id: string; title?: string; text: string; more?: string; question?: boolean };
+export type Note = { id: string; title?: string; text: string; more?: string; question?: boolean; idea?: string };
+export const picked = 'Picked'; // a note cut from an explanation. Its title is not shown, nor a chapter summary's.
 export type ChapterNotes = { topic: Topic; notes: Note[] };
+const lineOf = (row: string) => row.trim().replace(/^[-•*]\s+/, '');
 const saved = /^([^]*?)\n\nA\. [^]*?\n\nAnswer · ([^\n]*)\s*([^]*)$/;
 export function chapterNotes(s: State, topic: Topic): Note[] {
     const notes: Note[] = [];
@@ -41,7 +43,7 @@ export function chapterNotes(s: State, topic: Topic): Note[] {
     for (const e of s.journal) {
         if (e.topic.id !== topic.id) continue;
         for (const row of (e.note + '\n' + e.correction).split('\n')) {
-            const text = row.trim().replace(/^[-•*]\s+/, '');
+            const text = lineOf(row);
             const key = text.toLowerCase();
             if (!text || seen.has(key)) continue;
             seen.add(key);
@@ -57,10 +59,45 @@ export function chapterNotes(s: State, topic: Topic): Note[] {
             notes.push(
                 mcq
                     ? { id, title: mcq[1], text: mcq[2], more: mcq[3].trim(), question: true }
-                    : { id, title: n.title.replace(/^In short · .*/, 'In short'), text: n.text },
+                    : {
+                          id,
+                          title: n.title === picked || /^In short( · |$)/.test(n.title) ? undefined : n.title,
+                          text: n.text,
+                          ...(n.idea && { idea: n.idea }),
+                      },
             );
         });
     return notes;
+}
+// Deletes one note. A short line goes from every review and draft that carries it, so it cannot come back.
+export function withoutNote(s: State, topic: Topic, id: string): Partial<State> {
+    if (id.startsWith('saved/')) {
+        const own = s.notes.filter((n) => n.topic.id === topic.id).reverse();
+        const gone = own[Number(id.slice(6))];
+        return { notes: s.notes.filter((n) => n !== gone) };
+    }
+    const key = id.slice(5);
+    const cut = (text: string) =>
+        text
+            .split('\n')
+            .filter((row) => lineOf(row).toLowerCase() !== key)
+            .join('\n');
+    const has = (text: string) => cut(text) !== text;
+    return {
+        journal: s.journal.map((e) =>
+            e.topic.id === topic.id && (has(e.note) || has(e.correction))
+                ? { ...e, note: cut(e.note), correction: cut(e.correction) }
+                : e,
+        ),
+        drafts: s.drafts.map((d) =>
+            d.topic.id === topic.id && (has(d.note) || has(d.correction))
+                ? { ...d, note: cut(d.note), correction: cut(d.correction) }
+                : d,
+        ),
+        reviewDrafts: s.reviewDrafts.map((d) =>
+            d.topic.id === topic.id && has(d.correction) ? { ...d, correction: cut(d.correction) } : d,
+        ),
+    };
 }
 // Book order, then chapters of a list the student has since replaced.
 export function subjectNotes(s: State, subject: Subject): ChapterNotes[] {
@@ -74,7 +111,7 @@ export function subjectNotes(s: State, subject: Subject): ChapterNotes[] {
 // What stays on screen while the rest is recalled.
 export function cue(note: Note) {
     if (note.title) return note.title;
-    const words = note.text.split(/\s+/);
+    const words = note.text.replace(/\*\*|^\s*[-•*#]+\s+/gm, '').trim().split(/\s+/);
     const keep = Math.min(4, Math.floor(words.length / 2));
     return (words.slice(0, keep).join(' ').replace(/[,.:;]+$/, '') + '\u00a0…').trim();
 }

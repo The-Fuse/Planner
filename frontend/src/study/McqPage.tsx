@@ -7,7 +7,17 @@ import { McqText } from './McqText';
 import { useWide } from './wide';
 import { PracticeCard, label } from './model';
 
-export function McqPage({ card, close, next }: { card: PracticeCard; close: () => void; next?: () => void }) {
+export function McqPage({
+    card,
+    close,
+    next,
+    result,
+}: {
+    card: PracticeCard;
+    close: () => void;
+    next?: () => void;
+    result?: () => void; // after the last of a run
+}) {
     const [dock, setDock] = useState<HTMLElement | null>(null);
     const year = card.source.match(/\b(?:19|20)\d\d\b/)?.[0];
     const roomy = useWide(1200);
@@ -27,7 +37,7 @@ export function McqPage({ card, close, next }: { card: PracticeCard; close: () =
                 <section className="sheet">
                     <div className="sheetBody">
                         {!roomy && question}
-                        <PlayCard bare card={card} fromBank next={next} finish={close} dock={dock} />
+                        <PlayCard bare card={card} fromBank next={next} finish={result ?? close} last={result && 'See result'} dock={dock} />
                     </div>
                     <div className="dock answerDock" ref={setDock} />
                 </section>
