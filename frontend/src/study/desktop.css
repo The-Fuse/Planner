@@ -1297,7 +1297,7 @@
         flex-direction: column;
         width: 100%;
     }
-    dialog .stageText > .bigAsk {
+    dialog .stageText .bigAsk {
         max-width: none;
     }
     dialog .bigAsk {

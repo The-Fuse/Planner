@@ -325,7 +325,7 @@ export function Session({
         if (listing) sheet.current?.focus(); // so Escape closes the list
     }, [listing]);
     // Swiping the question brings the next one, until there is an answer to it.
-    const row = phone && at === 0 && !locked && !asking ? pyqs : [];
+    const row = at === 0 && !locked && !asking ? pyqs : [];
     const asking1 = useRef<HTMLDivElement>(null);
     const asking2 = useRef<HTMLDivElement>(null);
     const swipe = useSwipe<Pyq | undefined>(asking1, row, asked, choose);
@@ -486,7 +486,7 @@ export function Session({
                     </div>
                 )}
                 {/* The question. It never moves, whatever step is on the right. */}
-                <aside className="stage">
+                <aside className="stage" {...swipe}>
                     <Cover subject={topic.subject} />
                     {!phone && (
                         <div className="stageTop">
@@ -545,7 +545,7 @@ export function Session({
                                 onChange={(e) => change({ ...draft, cue: e.target.value, aiFocus: undefined })}
                             />
                         ) : (
-                            <div className="swipes" ref={asking1} {...swipe}>
+                            <div className="swipes" ref={asking1}>
                                 <h2 className="bigAsk" key={q} data-long={q.length > 140 || undefined}>
                                     {q}
                                 </h2>

@@ -1461,9 +1461,6 @@ dialog .lookFor li + li {
         max-height: 45dvh;
         overflow-y: auto;
     }
-    dialog .swipes {
-        touch-action: pan-y pinch-zoom;
-    }
     /* The question at rest */
     dialog .focus:has(.askTop) .stage {
         min-height: 0;
@@ -1495,6 +1492,12 @@ dialog .lookFor li + li {
         font-size: inherit;
         font-weight: 450;
     }
+}
+
+/* The question is swiped sideways; up and down still scrolls. */
+dialog .stage,
+dialog .swipes {
+    touch-action: pan-y pinch-zoom;
 }
 
 /* Every screen: the dots that say which question is open, the list they bring up, and the ruled answer sheet. */
@@ -1530,7 +1533,8 @@ dialog .dots i {
 dialog .dots [data-more] {
     transform: scale(0.6);
 }
-dialog .dots [data-on] {
+dialog .dots i[data-on] {
+    background: currentColor;
     opacity: 1;
 }
 /* Every question, over the page */
