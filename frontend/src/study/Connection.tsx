@@ -2,22 +2,10 @@ import { sync, usePlan } from './store';
 import { useEffect, useState, ReactNode } from 'react';
 import { download } from './sync';
 import { Modal } from './Session';
-import { Glyph } from './Glyph';
 import { NavIcon } from './NavIcon';
 import { Cover, lastPlace } from './Cover';
 
 export { sync, usePlan };
-// Saving is expected to work, so it says nothing. Only trouble is worth a mark.
-export function Status() {
-    const { status, ready } = usePlan();
-    if (!ready || status === 'synced' || status === 'saving') return null;
-    return (
-        <span className="sync" aria-live="polite">
-            <Glyph name={status === 'loading' ? 'refresh' : 'offline'} />
-            {status === 'loading' ? 'Connecting…' : 'Not saved'}
-        </span>
-    );
-}
 // Today's own shape on a phone, for the first open on a device, when there is no plan yet to show.
 function Shape() {
     const row = (a: string, b: string) => (
@@ -156,16 +144,11 @@ export function Connection({ children }: { children: ReactNode }) {
                 )}
             </main>
         );
+    // Nothing is said when the server can't be reached: edits stay on this device and are sent again by themselves.
     return (
         <>
-            {/* One place for the page, copy or not, so it stays as it is when the real plan comes in. */}
-            {copied && status === 'offline' && (
-                <div className="offline" role="alert">
-                    Can’t reach your planner. This is your last copy. <button onClick={retry}>Retry</button>
-                </div>
-            )}
             {children}
-            {content && <Modal title="Resume sync">{content}</Modal>}
+            {content && <Modal title="Open your planner">{content}</Modal>}
         </>
     );
 }

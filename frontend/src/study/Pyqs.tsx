@@ -24,6 +24,7 @@ export function Pyqs({
     pick,
     locked = false,
     auto = false,
+    own,
     onRows,
     onAsking,
 }: {
@@ -33,6 +34,7 @@ export function Pyqs({
     pick: (p?: Pyq) => void;
     locked?: boolean;
     auto?: boolean; // a chapter with no list yet asks for one on its own, once
+    own?: () => void; // write one yourself: the list then ends with this and the way to more
     onRows?: (rows: Pyq[]) => void;
     onAsking?: (on: boolean) => void;
 }) {
@@ -57,10 +59,10 @@ export function Pyqs({
                     </p>
                 ) : (
                     <b className="grow">
-                        PYQs <small>from ChatGPT</small>
+                        {own ? 'Questions on this chapter' : <>PYQs <small>from ChatGPT</small></>}
                     </b>
                 )}
-                {!!rows?.length && !asking && (
+                {!own && !!rows?.length && !asking && (
                     <button className="icon" aria-label="More questions" title="More questions" onClick={fetchMore}>
                         <Glyph name="add" />
                     </button>
@@ -121,6 +123,18 @@ export function Pyqs({
                         {none ? 'Nothing came back. Ask again' : 'Get PYQs on this chapter'}
                     </button>
                 )
+            )}
+            {own && (
+                <div className="moreAsks">
+                    <button onClick={own}>
+                        <Glyph name="edit" /> Write my own question
+                    </button>
+                    {!!rows?.length && !asking && (
+                        <button onClick={fetchMore}>
+                            <Glyph name="add" /> Find more questions
+                        </button>
+                    )}
+                </div>
             )}
             {none && !!rows?.length && !asking && <small className="hint">No more it was sure of.</small>}
         </section>

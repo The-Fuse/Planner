@@ -25,7 +25,8 @@ export function useSwipe<T>(
     const shift = (dx: number) => (has(dx < 0 ? 1 : -1) ? dx : dx / 4); // it gives a little where there is no tab
     return {
         onPointerDown(e: PointerEvent) {
-            const taken = (e.target as Element).closest('input, textarea, .slider, dialog' + not);
+            const held = (e.target as Element).closest('input, textarea, .slider, dialog' + not);
+            const taken = held && area.current!.contains(held); // the area may itself be on a full-screen page
             if (e.pointerType !== 'touch' || !e.isPrimary || taken || e.clientX < edge || e.clientX > innerWidth - edge) return;
             from.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, on: false };
         },

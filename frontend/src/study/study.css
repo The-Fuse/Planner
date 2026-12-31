@@ -427,13 +427,6 @@ nav button[aria-current] {
 nav button:not([aria-current]) .glyphDot {
     fill: currentColor;
 }
-.sync {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.875rem;
-    color: var(--ink-2);
-}
 main {
     padding: 8px 0 calc(112px + env(safe-area-inset-bottom));
 }
@@ -714,16 +707,6 @@ main[inert] .primary {
         display: none;
     }
 }
-.offline {
-    text-align: center;
-    padding: calc(8px + env(safe-area-inset-top)) 8px 8px; /* under the clock */
-    border-bottom: 1px solid var(--rule);
-    font-size: 0.9375rem;
-    color: var(--ink-2);
-}
-.offline button {
-    text-decoration: underline;
-}
 
 /* The full-screen work surface: sessions, reviews, tests */
 dialog.workspace {
@@ -755,9 +738,6 @@ dialog.workspace {
 .workHeader h2 {
     font: 0.875rem var(--sans);
     color: var(--ink-2);
-}
-.workHeader .sync {
-    justify-self: end;
 }
 .workBody {
     width: min(640px, 100% - 40px);

@@ -62,19 +62,6 @@
     .topEdge {
         display: none;
     }
-    .offline {
-        position: fixed;
-        top: calc(var(--top) + 62px);
-        left: 50%;
-        z-index: 4;
-        width: max-content;
-        padding: 6px 16px;
-        border: 0;
-        border-radius: 18px;
-        background: var(--paper);
-        box-shadow: var(--lift);
-        transform: translateX(-50%);
-    }
     [role='status'] {
         bottom: 28px;
     }
@@ -1067,10 +1054,6 @@
     dialog .stage .stageTop > .clock:hover {
         color: var(--ink);
         background: var(--wash);
-    }
-    dialog .stage .stageTop .sync {
-        margin-left: auto;
-        color: var(--ink-2);
     }
     dialog .where,
     dialog .mcqRound .bigAsk {

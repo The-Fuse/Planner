@@ -73,7 +73,7 @@ export default function Planner() {
     );
 }
 function Dashboard() {
-    const { s, ready, status } = usePlan(); // until it is ready, s is the copy from last time: to read, not to change
+    const { s, ready } = usePlan(); // until it is ready, s is the copy from last time: to read, not to change
     const update = sync.update;
     const [practice, setPractice] = useState(false);
     const [page, setPage] = useState<Page>('Today');
@@ -527,7 +527,7 @@ function Dashboard() {
                         </div>
                         <section className="now card">
                             <Cover key={place} subject={place} />
-                            {!ready && status === 'loading' && <i className="updating" aria-hidden="true" />}
+                            {!ready && <i className="updating" aria-hidden="true" />}
                             <div className="nowText">
                                 {now ? (
                                     <>

@@ -2,7 +2,6 @@
 import { ReactNode } from 'react';
 import { Cover } from './Cover';
 import { Glyph } from './Glyph';
-import { Status } from './Connection';
 import { Topic } from './model';
 
 export function Stage({
@@ -23,7 +22,6 @@ export function Stage({
                 <button className="icon" aria-label="Exit" title="Exit" onClick={close}>
                     <Glyph name="back" />
                 </button>
-                <Status />
                 {clock}
             </div>
             <div className="stageText">{children}</div>

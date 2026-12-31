@@ -7,7 +7,6 @@ import { Pyq, askedLine, loadPyqs, nextPyq, wordGoal } from './pyq';
 import { useHelper } from './Helper';
 import { Explain } from './Explain';
 import { PassageContext } from './PassageContext';
-import { Status } from './Connection';
 import { Responses, directTutor } from './PlanConnection';
 import { PromptBox } from './Tutor';
 import { CheckedCopy, liveCopy } from './CheckedCopy';
@@ -16,6 +15,7 @@ import { Glyph } from './Glyph';
 import { Handwritten, usePhotos, writeHere } from './Handwritten';
 import { Cover } from './Cover';
 import { AnswerPlan } from './Beside';
+import { useSwipe } from './swipe';
 import { useWide } from './wide';
 import { useState, useEffect, useRef, useContext, ReactNode } from 'react';
 import { validRange, Entry, Draft, Rating, halves, label } from './model';
@@ -97,10 +97,7 @@ export function Modal({
                         <Glyph name="back" />
                     </button>
                     <h2>{title}</h2>
-                    <div className="workMarks">
-                        {mark}
-                        <Status />
-                    </div>
+                    <div className="workMarks">{mark}</div>
                 </div>
             ) : (
                 <div className="row between">
@@ -147,6 +144,22 @@ export function Ratings({
 }
 function pageNumber(value: string) {
     return /^\d{1,5}$/.test(value) ? Number(value) : 0;
+}
+// Which question is open. Never more than five dots: a small one at an end means there are more that way.
+function Dots({ count, at }: { count: number; at: number }) {
+    const first = Math.max(0, Math.min(at - 2, count - 5));
+    const last = Math.min(count, first + 5) - 1;
+    return (
+        <span className="dots" aria-hidden="true">
+            {Array.from({ length: last - first + 1 }, (_, n) => first + n).map((i) => (
+                <i
+                    key={i}
+                    data-on={i === at || undefined}
+                    data-more={(i === first && first > 0) || (i === last && last < count - 1) || undefined}
+                />
+            ))}
+        </span>
+    );
 }
 // One question, three steps on one page: read for it, write it with the book closed, fix the gap.
 const steps = [
@@ -269,7 +282,11 @@ export function Session({
             onChange={(e) => set(pageNumber(e.target.value))}
         />
     );
-    const marks = asked && <span className="marks">{askedLine(asked)}</span>;
+    // A phone keeps the steps in its top bar, and a slim copy of the question under them once the page moves.
+    const phone = !useWide(861);
+    const marks = asked && (
+        <span className="marks">{phone && !asked.year ? 'No PYQ · Practice question' : askedLine(asked)}</span>
+    );
     const { selected } = useContext(PassageContext);
     const [photo, tellPhoto] = useState(''); // how reading a handwritten answer is going
     const [photos, addPhotos] = usePhotos(q, answer);
@@ -289,9 +306,30 @@ export function Session({
     const locked = count > 0;
     const choose = (p?: Pyq) => change({ ...draft, cue: p?.question ?? '', aiFocus: undefined });
     const place = asked ? pyqs.indexOf(asked) : -1;
-    const turn = (n: number) => choose(pyqs[(place + n + pyqs.length) % pyqs.length]);
     // With room for two columns, what goes with the question stands under it, and the sheet keeps the work.
     const roomy = useWide(1200);
+    const top = useRef<HTMLDivElement>(null);
+    const [slim, setSlim] = useState(false);
+    const [whole, showWhole] = useState(false); // a long question opened up while slim
+    useEffect(() => {
+        const page = top.current?.closest('dialog');
+        if (!page) return;
+        const follow = () => setSlim(page.scrollTop > 12);
+        follow();
+        page.addEventListener('scroll', follow, { passive: true });
+        return () => page.removeEventListener('scroll', follow);
+    }, [phone]);
+    useEffect(() => showWhole(false), [q, slim]);
+    const sheet = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (listing) sheet.current?.focus(); // so Escape closes the list
+    }, [listing]);
+    // Swiping the question brings the next one, until there is an answer to it.
+    const row = phone && at === 0 && !locked && !asking ? pyqs : [];
+    const asking1 = useRef<HTMLDivElement>(null);
+    const asking2 = useRef<HTMLDivElement>(null);
+    const swipe = useSwipe<Pyq | undefined>(asking1, row, asked, choose);
+    const swipeSlim = useSwipe<Pyq | undefined>(asking2, row, asked, choose);
     const lastTime = previous?.correction && (
         <p className="lastTime" title="Your short note from last time">
             <Glyph name="note" label="My short note" /> {previous.correction}
@@ -322,6 +360,102 @@ export function Session({
         change(withTime());
         close();
     };
+    const exit = (
+        <button className="icon" aria-label="Exit" title="Exit" onClick={leave}>
+            <Glyph name="back" />
+        </button>
+    );
+    const timer = !fixing && (
+        <button
+            className="clock"
+            data-paused={!ticking || undefined}
+            title={running ? 'Pause' : 'Resume'}
+            aria-label={
+                remaining
+                    ? (running ? 'Pause timer' : 'Resume timer') + ', ' + mmss(remaining) + ' left'
+                    : 'Time is up'
+            }
+            disabled={!remaining}
+            onClick={() => {
+                change(withTime());
+                run(!running);
+            }}
+        >
+            <Glyph name={!remaining ? 'time' : ticking ? 'pause' : 'start'} />
+            {remaining ? mmss(remaining) : 'Time is up'}
+        </button>
+    );
+    const stepBar = (
+        <ol className={phone ? 'stepTabs' : 'bars'} aria-label="Steps">
+            {steps.map(({ name }, i) => {
+                const here = i === at;
+                const full = i < at || (i === 1 && !here && count > 0) || (here && fixing);
+                return (
+                    <li key={name}>
+                        <button
+                            aria-current={here ? 'step' : undefined}
+                            disabled={i === 2 && !ready}
+                            onClick={() => open(i)}
+                        >
+                            {!phone && (
+                                <i>
+                                    <b
+                                        style={{
+                                            transform:
+                                                'scaleX(' +
+                                                (full ? 1 : here ? Math.max(0.04, Math.min(1, clock / total)) : 0) +
+                                                ')',
+                                        }}
+                                    />
+                                </i>
+                            )}
+                            {name}
+                        </button>
+                    </li>
+                );
+            })}
+        </ol>
+    );
+    const questions = (
+        <Pyqs
+            auto
+            topic={topic}
+            replies={replies}
+            picked={draft.cue}
+            locked={locked}
+            onAsking={find}
+            onRows={(rows) => {
+                setPyqs(rows);
+                assign(rows);
+            }}
+            own={() => {
+                list(false);
+                own(true);
+                top.current?.closest('dialog')?.scrollTo({ top: 0 });
+            }}
+            pick={(p) => {
+                choose(p);
+                list(false);
+            }}
+        />
+    );
+    const allQuestions = (
+        <button
+            className="askDots"
+            data-busy={finding || undefined}
+            aria-expanded={listing}
+            aria-label={place >= 0 ? `Question ${place + 1} of ${pyqs.length}. See all` : 'All questions on this chapter'}
+            onClick={() => list(true)}
+        >
+            {place >= 0 && pyqs.length > 1 ? (
+                <Dots count={pyqs.length} at={place} />
+            ) : (
+                <>
+                    {finding ? 'Finding PYQs' : 'Questions'} <Glyph name="down" />
+                </>
+            )}
+        </button>
+    );
     return (
         <Modal full bare title={label(topic)} close={leave}>
             <div
@@ -333,44 +467,44 @@ export function Session({
                     }
                 }}
             >
+                {phone && (
+                    <div className="askTop" ref={top} data-slim={slim || undefined}>
+                        <Cover subject={topic.subject} />
+                        <div className="askBarTop">
+                            {exit}
+                            {stepBar}
+                            {timer}
+                        </div>
+                        <div className="slimAsk" {...(slim ? {} : { inert: '' })}>
+                            <div className="swipes" ref={asking2} {...swipeSlim}>
+                                <button className={whole ? 'whole' : undefined} aria-expanded={whole} onClick={() => showWhole(!whole)}>
+                                    <span>{q}</span>
+                                </button>
+                            </div>
+                            {at === 0 && allQuestions}
+                        </div>
+                    </div>
+                )}
                 {/* The question. It never moves, whatever step is on the right. */}
                 <aside className="stage">
                     <Cover subject={topic.subject} />
-                    <div className="stageTop">
-                        <button className="icon" aria-label="Exit" title="Exit" onClick={leave}>
-                            <Glyph name="back" />
-                        </button>
-                        <Status />
-                        {!fixing && (
-                            <button
-                                className="clock"
-                                data-paused={!ticking || undefined}
-                                title={running ? 'Pause' : 'Resume'}
-                                aria-label={
-                                    remaining
-                                        ? (running ? 'Pause timer' : 'Resume timer') + ', ' + mmss(remaining) + ' left'
-                                        : 'Time is up'
-                                }
-                                disabled={!remaining}
-                                onClick={() => {
-                                    change(withTime());
-                                    run(!running);
-                                }}
-                            >
-                                <Glyph name={!remaining ? 'time' : ticking ? 'pause' : 'start'} />
-                                {remaining ? mmss(remaining) : 'Time is up'}
-                            </button>
-                        )}
-                    </div>
+                    {!phone && (
+                        <div className="stageTop">
+                            {exit}
+                            {timer}
+                        </div>
+                    )}
                     <div className="stageText">
-                        <p className="where">
-                            {label(topic)}
-                            {!topic.starter && at === 0 && (
-                                <button aria-expanded={paging} title="Change the pages" onClick={() => page(!paging)}>
-                                    p. {from}–{through}
-                                </button>
-                            )}
-                        </p>
+                        {!phone && (
+                            <p className="where">
+                                {label(topic)}
+                                {!topic.starter && at === 0 && (
+                                    <button aria-expanded={paging} title="Change the pages" onClick={() => page(!paging)}>
+                                        p. {from}–{through}
+                                    </button>
+                                )}
+                            </p>
+                        )}
                         {!topic.starter && at === 0 && (paging || !pagesOk) && (
                             <div className="pageEdit">
                                 {pageField(from, 'Started at page', (n) =>
@@ -411,39 +545,20 @@ export function Session({
                                 onChange={(e) => change({ ...draft, cue: e.target.value, aiFocus: undefined })}
                             />
                         ) : (
-                            <h2 className="bigAsk" key={q} data-long={q.length > 140 || undefined}>
-                                {q}
-                            </h2>
+                            <div className="swipes" ref={asking1} {...swipe}>
+                                <h2 className="bigAsk" key={q} data-long={q.length > 140 || undefined}>
+                                    {q}
+                                </h2>
+                            </div>
                         )}
                         <div className="askMeta">
-                            {marks}
-                            {at === 0 && (
-                                <span className="askTools">
-                                    {pyqs.length > 1 && !locked && (
-                                        <button className="icon" aria-label="Previous question" title="Previous question" onClick={() => turn(place < 0 ? 0 : -1)}>
-                                            <Glyph name="back" />
-                                        </button>
-                                    )}
-                                    <button
-                                        className="pyqChip"
-                                        data-busy={finding || undefined}
-                                        aria-expanded={listing}
-                                        title="All questions on this chapter"
-                                        onClick={() => list(!listing)}
-                                    >
-                                        {asked && !asked.year ? 'Question' : 'PYQ'}
-                                        {place >= 0 ? ' ' + (place + 1) + '/' + pyqs.length : 's'}
-                                    </button>
-                                    {pyqs.length > 1 && !locked && (
-                                        <button className="icon" aria-label="Next question" title="Next question" onClick={() => turn(1)}>
-                                            <Glyph name="next" />
-                                        </button>
-                                    )}
-                                    <button className="icon" aria-label="Write my own question" title="Write my own question" onClick={() => own(true)}>
-                                        <Glyph name="edit" />
-                                    </button>
-                                </span>
+                            {phone && at === 0 && !topic.starter && (
+                                <button className="askPages" aria-expanded={paging} title="Change the pages" onClick={() => page(!paging)}>
+                                    p. {from}–{through}
+                                </button>
                             )}
+                            {marks}
+                            {at === 0 && allQuestions}
                         </div>
                         {roomy && (
                             <div className="beside" key={at}>
@@ -454,57 +569,13 @@ export function Session({
                                 {at === 2 && shortNote}
                             </div>
                         )}
-                        <ol className="bars" aria-label="Steps">
-                            {steps.map(({ name }, i) => {
-                                const here = i === at;
-                                const full = i < at || (i === 1 && !here && count > 0) || (here && fixing);
-                                return (
-                                    <li key={name}>
-                                        <button
-                                            aria-current={here ? 'step' : undefined}
-                                            disabled={i === 2 && !ready}
-                                            onClick={() => open(i)}
-                                        >
-                                            <i>
-                                                <b
-                                                    style={{
-                                                        transform:
-                                                            'scaleX(' +
-                                                            (full ? 1 : here ? Math.max(0.04, Math.min(1, clock / total)) : 0) +
-                                                            ')',
-                                                    }}
-                                                />
-                                            </i>
-                                            {name}
-                                        </button>
-                                    </li>
-                                );
-                            })}
-                        </ol>
+                        {!phone && stepBar}
                     </div>
                 </aside>
                 <section className="sheet">
                     <div className="sheetBody" key={at} ref={work} data-step={at}>
                         {at === 0 && (
                             <>
-                                <div hidden={!listing}>
-                                    <Pyqs
-                                        auto
-                                        topic={topic}
-                                        replies={replies}
-                                        picked={draft.cue}
-                                        locked={locked}
-                                        onAsking={find}
-                                        onRows={(rows) => {
-                                            setPyqs(rows);
-                                            assign(rows);
-                                        }}
-                                        pick={(p) => {
-                                            choose(p);
-                                            list(false);
-                                        }}
-                                    />
-                                </div>
                                 {helper.book}
                                 {helper.answers(false)}
                                 {!roomy && lastTime}
@@ -597,6 +668,26 @@ export function Session({
                         )}
                     </div>
                 </section>
+                {at === 0 && (
+                    <div
+                        className="askList"
+                        hidden={!listing}
+                        onClick={(e) => e.target === e.currentTarget && list(false)}
+                        onKeyDown={(e) => {
+                            if (e.key !== 'Escape') return;
+                            e.preventDefault(); // only the list closes
+                            e.stopPropagation();
+                            list(false);
+                        }}
+                    >
+                        <div className="askSheet" ref={sheet} tabIndex={-1}>
+                            <button className="icon" aria-label="Close" onClick={() => list(false)}>
+                                <Glyph name="close" />
+                            </button>
+                            {questions}
+                        </div>
+                    </div>
+                )}
             </div>
         </Modal>
     );

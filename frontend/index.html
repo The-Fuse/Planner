@@ -21,6 +21,9 @@
     @media (prefers-color-scheme: dark) { html { background: #101412; } }
     body { margin: 0; font-family: 'Outfit', system-ui, sans-serif; }
     #root { min-height: 100dvh; }
+    /* From the Home Screen, iOS lays a page out short by the clock's height until it is touched, which lifts the tab bar.
+       A page as tall as the whole screen (100vh; 100dvh is the short one) is laid out right from the start. */
+    @media (display-mode: standalone), (display-mode: fullscreen) { html, #root { min-height: 100vh; } }
   </style>
 </head>
 

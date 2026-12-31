@@ -43,7 +43,6 @@ const shapes = {
     rate: [<path d="M4 18h3v-4H4zM10.500 18h3v-8h-3zM17 18h3V8h-3z" />, dot(18.5, 4.500)],
     note: [<path d="M5 4h14v11l-5 5H5zM14 20v-5h5" />, dot(9, 9)],
     chart: [<path d="M4 20V10m5.5 10V4M15 20v-7m5.5 7V8" />, dot(15, 9.5)],
-    offline: [<path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.6 1.5A3.8 3.8 0 0 1 17.5 18zM4 4l16 16" />],
     external: [<path d="M10 5H5v14h14v-5M13 4h7v7m0-7-9 9" />],
     download: [<path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />],
     upload: [<path d="M12 16V5m-5 5 5-5 5 5M5 20h14" />],
