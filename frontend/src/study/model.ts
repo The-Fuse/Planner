@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import indexes from '../indexes.json';
+import syllabusData from '../syllabus.json';
 import { applyRating, seedState } from '../revision';
 import { addDays, format, parseISO, isValid } from 'date-fns';
 
@@ -513,13 +514,31 @@ export function streak(s: State, day: string) {
 // Prelims MCQs, then a Mains answer. When its last chapter is done, the next finished book follows.
 const revised = (s: State) => (e: Entry) =>
     e.quick && !e.weekly && !e.fromNotes && s.revise.includes(e.topic.subject);
+// Chapters waiting to be revised for the first time go syllabus line by line, the most asked line first,
+// so one line's chapters come on days that follow each other. Chapters outside the syllabus keep their place after.
+export function bySyllabus(s: State, subject: Subject, chapters = book(s, subject)): Topic[] {
+    const kept = (syllabusData as unknown as Partial<Record<Subject, { topics: { id: string; chapters?: number[]; match?: string }[]; asked: [number, number, string, string, string][] }>>)[subject];
+    if (!kept) return chapters;
+    const list = book(s, subject);
+    const count = (id: string) => kept.asked.filter((r) => r[2] === id).length;
+    const order = new Map<string, number>();
+    [...kept.topics]
+        .sort((a, b) => count(b.id) - count(a.id))
+        .forEach((line) => {
+            const like = line.match ? new RegExp(line.match, 'i') : undefined;
+            const mine = like ? list.filter((t) => like.test(t.chapter)) : (line.chapters ?? []).flatMap((n) => list[n - 1] ?? []);
+            for (const t of mine) if (!order.has(t.id)) order.set(t.id, order.size);
+        });
+    const at = (t: Topic) => order.get(t.id) ?? order.size + list.findIndex((x) => x.id === t.id);
+    return [...chapters].sort((a, b) => at(a) - at(b));
+}
 // The chapters still to revise as the day began, in order. Once every book is through, the ones due longest.
 export function revisionQueue(s: State, day: string): Topic[] {
     const journal = s.journal.filter((e) => e.date < day);
     const seen = new Set(journal.filter(revised(s)).map((e) => e.topic.id));
     const kept = Object.entries(s.planned).flatMap(([iso, t]) => (iso >= day ? [t.id] : []));
     const free = (t: Topic) => !kept.includes(t.id);
-    const fresh = s.revise.flatMap((x) => book(s, x)).filter((t) => !seen.has(t.id) && free(t));
+    const fresh = s.revise.flatMap((x) => bySyllabus(s, x, book(s, x))).filter((t) => !seen.has(t.id) && free(t));
     const back = new Map<string, Topic>(); // a map keeps the first, which is due soonest
     for (const { entry } of reviews({ ...s, journal }))
         if (seen.has(entry.topic.id) && free(entry.topic) && !back.has(entry.topic.id))

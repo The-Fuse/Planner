@@ -11,6 +11,7 @@ const { outputFiles } = await build({
 });
 const {
     book,
+    bySyllabus,
     bookDates,
     wholePlan,
     readingLeft,
@@ -237,9 +238,10 @@ test('one finished book is revised to its end before the next', () => {
     const s = { ...initial, revise: ['Economy', 'Polity'], days: { '2026-12-29': 30 } };
     const days = projectWeek(s, dayOne, 0, undefined, 40);
     const chapters = days.flatMap((d) => d.revisions);
-    const economy = book(s, 'Economy');
+    const economy = bySyllabus(s, 'Economy'); // the most asked syllabus line first
     assert.deepEqual(chapters.slice(0, economy.length).map((t) => t.id), economy.map((t) => t.id));
-    assert.equal(chapters[economy.length].id, book(s, 'Polity')[0].id);
+    assert.equal(chapters[economy.length].id, bySyllabus(s, 'Polity')[0].id);
+    assert.deepEqual(economy.map((t) => t.id).sort(), book(s, 'Economy').map((t) => t.id).sort());
     assert.equal(days[1].revisions.length, 0); // too short a day keeps its chapter for the next
     const next = revise(s, economy[0]);
     assert.equal(revision(next, '2026-12-29').topic.id, economy[1].id);
@@ -349,8 +351,8 @@ test('a page or two left at the end joins the sitting before', () => {
     assert.equal(createDraft(initial, t, 15).through < 13, true);
 });
 test('a long chapter is revised over two days, its pages first', () => {
-    const polity = book(initial, 'Polity');
-    const at = polity.findIndex((t) => t.end - t.start > 45);
+    const polity = bySyllabus(initial, 'Polity');
+    const at = polity.findIndex((t, i) => i && t.end - t.start > 45);
     const [before, long, after] = polity.slice(at - 1, at + 2);
     let s = { ...initial, revise: ['Polity'], planned: {} };
     for (const t of polity.slice(0, at)) s = revise(s, t, '2026-12-20');
@@ -373,7 +375,7 @@ test('every chapter in the plan has its days, in order, and a book ends on its l
     const s = { ...initial, revise: ['Economy'], weekday: 120, weekend: 300 };
     const { ends, days } = bookDates(s, dayOne);
     for (const x of ['Western Philosophy', 'Economy']) {
-        const got = book(s, x).map((t) => days[t.id]);
+        const got = (s.revise.includes(x) ? bySyllabus(s, x) : book(s, x)).map((t) => days[t.id]);
         assert.ok(got.every(([from, to]) => from <= to));
         assert.ok(got.every((d, i) => !i || got[i - 1][1] <= d[0]));
         assert.equal(got[got.length - 1][1], ends[x]);

@@ -72,6 +72,16 @@ The weekly test appears on Today on Sundays, or any day while one is unfinished.
 
 PYQs shown in the app come from ChatGPT (see above). `frontend/src/study/exam.ts` keeps a small index of themes from 2024–26 papers that is only used inside prompts. Check important questions in the [UPSC archive](https://www.upsc.gov.in/exam-documents/question-papers/).
 
+## Syllabus topics
+
+A subject has a Syllabus tab beside Chapters (on a wide screen, a Chapters / Syllabus switch above the left list). It lists the official UPSC syllabus lines for that subject, the most asked in Mains first, with how many of each line's chapters are read. A line opens its own page: times asked, chapters read, mistakes to fix, what gets asked (sub-topics, each opening the years and marks it came in), the chapters that cover it, and Revise this topic, which opens the chapter of that line that is fading, has mistakes, or comes first.
+
+A finished book's chapters are revised for the first time syllabus line by line, the most asked line first, so a line's chapters fall on days that follow each other. First reading stays in book order.
+
+The counts are in `frontend/src/syllabus.json`. They were sorted once from the official papers on upsc.gov.in and then checked a second time against the papers: Civil Services (Main) 2016 to 2026 (General Studies I to IV and Philosophy Paper I), and Civil Services (Preliminary) General Studies Paper I for 2016 and 2018 to 2026 (the site lists no 2017 paper). A line shows its Mains and Prelims counts apart. Each row keeps the year, marks (0 for a Prelims question), syllabus line, a sub-topic name and a summary in our own words, never the question. Questions outside the app's subjects (society, governance, international relations, environment, science, security, schemes) are left out. The chapters under a line are set by hand in the same file, by their place in the book; Geography, whose chapters the student lists, is matched by chapter name.
+
+A line asked in Prelims has **Real Prelims questions** on its page: every question on that line, newest first, with its four options as printed (`frontend/src/prelims.json`, 551 questions copied from the booklets and proofread once more against them; loaded only when opened). The student picks an option first; only then is ChatGPT asked for the answer and why, shown under **AI answer**. UPSC's official answer keys are no longer on its site, so no key is stored and the answer is ChatGPT's, not UPSC's. Nothing from these rounds is saved.
+
 ## Interface
 
 The rules every screen follows are in [design.md](design.md): each book is a painted place with a path to its summit.

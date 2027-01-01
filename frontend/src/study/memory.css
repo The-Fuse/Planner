@@ -699,3 +699,253 @@ article.noteIdea .idea {
     overflow: hidden;
     line-height: 1.35;
 }
+
+/* A subject by its syllabus lines. */
+.bookTabs[data-many] {
+    gap: 20px;
+}
+.bookTabs[data-many] button {
+    font-size: 1rem;
+}
+.syl ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.syl h3:not(.mcqText h3) {
+    margin: 22px 0 4px;
+    color: var(--ink-3);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+.syl li > button {
+    display: block;
+    width: 100%;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--rule);
+}
+.syl li > button:has(.sylBar) {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+.syl li > button {
+    border-radius: 0;
+    color: var(--ink);
+    background: none;
+    font-size: 1.0625rem;
+    font-weight: 500;
+    text-align: left;
+}
+.syl small {
+    display: block;
+    color: var(--ink-2);
+    font-size: 0.875rem;
+    font-weight: 400;
+}
+.syl em {
+    color: var(--alert);
+    font-style: normal;
+}
+.sylName {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    line-height: 1.3;
+}
+.sylName small {
+    flex: none;
+    margin-left: auto;
+}
+.sylName small[data-hot] {
+    color: var(--go);
+}
+.sylName + small {
+    margin-top: 4px;
+}
+.sylBar {
+    display: block;
+    height: 3px;
+    margin-top: 12px;
+    border-radius: 2px;
+    background: var(--wash-2);
+    overflow: hidden;
+}
+.sylBar i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--go);
+}
+.sylNext {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    color: var(--ink);
+    background: var(--go-soft);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    text-align: left;
+}
+.sylNext span {
+    flex: 1;
+}
+.sylStats {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 10px;
+}
+.sylStats div {
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--paper);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.16);
+}
+.sylStats b {
+    display: block;
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+.sylStats b[data-weak] {
+    color: var(--alert);
+}
+/* On a phone the three cards sit half on the painting, half on the page. */
+.sylPage .sylStats {
+    margin-top: -40px;
+}
+.sylLine {
+    margin: 18px 0 0;
+    color: var(--ink-2);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+}
+.sylAsked li {
+    padding: 10px 0 10px 14px;
+    border-bottom: 1px solid var(--rule);
+    border-left: 2px solid var(--rule);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+}
+.sylChapter {
+    display: flex !important;
+    align-items: center;
+    gap: 14px;
+}
+.sylChapter > i {
+    display: grid;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    border: 1.5px solid var(--ink-3);
+    border-radius: 50%;
+}
+.sylChapter > i[data-grip='fresh'],
+.sylChapter > i[data-grip='fading'] {
+    border-color: var(--go);
+    color: var(--on-go);
+    background: var(--go);
+}
+.sylChapter > i[data-grip='fading'] {
+    opacity: 0.55;
+}
+.sylChapter > i svg {
+    width: 14px;
+    height: 14px;
+}
+.sylChapter .sylName {
+    flex: 1;
+}
+.sylRevise {
+    position: sticky;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    width: 100%;
+    margin-top: 24px;
+}
+.sylPage {
+    padding-bottom: 24px;
+}
+.listTabs {
+    display: flex;
+    gap: 18px;
+}
+.listTabs button {
+    padding: 0;
+    color: var(--ink-3);
+    background: none;
+    font: inherit;
+}
+.listTabs [aria-pressed='true'] {
+    color: var(--ink);
+}
+.sidePanel > header h2 small {
+    display: block;
+    color: var(--ink-2);
+    font-size: 0.875rem;
+    font-weight: 400;
+}
+.sidePanel .syl {
+    padding: 0 14px 8px;
+}
+.sidePanel .syl li > button[aria-expanded='true']:not(.sylChapter) {
+    color: var(--go);
+}
+.sidePanel .sylStats div {
+    background: var(--wash);
+    box-shadow: none;
+}
+.chapterBook.sylPage .placeText {
+    bottom: 58px; /* clear of the cards that sit on the painting's foot */
+}
+.chapterBook.sylPage .place {
+    height: calc(238px + var(--bar-top));
+}
+.sidePanel .sylRevise {
+    position: static;
+}
+
+.syl h3:not(.mcqText h3) {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+.sylCounts {
+    display: flex !important;
+    gap: 10px;
+}
+.sylCounts b {
+    margin-right: 1px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    opacity: 0.7;
+}
+
+.sylPaper {
+    margin-top: 14px;
+    background: var(--wash);
+}
+.options button.picked {
+    border-color: var(--go);
+}
+.options button.picked b {
+    color: var(--on-go);
+    background: var(--go);
+}
+.sylNoKey {
+    margin: 0 0 10px;
+    color: var(--ink-2);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+}
+
+dialog .paperLines li {
+    display: block;
+}

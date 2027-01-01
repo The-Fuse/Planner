@@ -34,11 +34,13 @@ import {
     suggest,
 } from './model';
 import { useSwipe } from './swipe';
+import { SyllabusList, TopicBody } from './Syllabus';
+import { SyllabusTopic, syllabusTopics } from './topics';
 import { useWide } from './wide';
 import './subjects.css';
 import './memory.css';
 
-const tabs = ['Chapters', 'Notes', 'Mistakes'] as const;
+const tabs = ['Chapters', 'Syllabus', 'Notes', 'Mistakes'] as const;
 type Tab = (typeof tabs)[number];
 export type Actions = {
     choose: (topic: Topic) => void; // make it today's chapter
@@ -127,6 +129,7 @@ export function Subjects({
     const [subject, setSubject] = useState<Subject>();
     const [tab, setTab] = useState<Tab>('Chapters'); // a phone's subject page, kept while a chapter is open
     const [topic, setTopic] = useState<Topic>();
+    const [syl, setSyl] = useState<string>(); // the syllabus line open in a subject, kept while one of its chapters is open
     const [picked, pick] = useState<Topic>(); // the chapter open beside the list on a wide screen
     const wide = useWide();
     const [q, setQ] = useState('');
@@ -185,6 +188,7 @@ export function Subjects({
                                         setSubject(x);
                                         pick(undefined);
                                         setTab('Chapters');
+                                        setSyl(undefined);
                                     })
                                 }
                             />
@@ -285,7 +289,8 @@ export function Subjects({
                     subject={subject}
                     ends={ends[subject]}
                     back={() => back(() => setSubject(undefined))}
-                    {...{ days, picked, pick, tab, setTab }}
+                    {...{ days, picked, pick, tab, setTab, syl }}
+                    setSyl={(id) => (id ? into(() => setSyl(id)) : back(() => setSyl(id)))}
                     look={look}
                     setLook={(x) => {
                         // Opening and closing the search moves between pages; typing in it does not.
@@ -402,6 +407,8 @@ function SubjectPage({
     pick,
     tab,
     setTab,
+    syl,
+    setSyl,
     look,
     setLook,
     visit,
@@ -419,6 +426,8 @@ function SubjectPage({
     back: () => void;
     tab: Tab;
     setTab: (tab: Tab) => void;
+    syl?: string;
+    setSyl: (id?: string) => void;
     look?: string; // what is searched for in this book, on a phone
     setLook: (x?: string) => void;
     visit: (topic: Topic) => void; // opens a chapter's own page, on a phone
@@ -449,14 +458,17 @@ function SubjectPage({
         setRecall(false);
         setTab(to);
     }
-    const swipe = useSwipe(body, tabs, tab, turn);
-    const counts = { Chapters: 0, Notes: notes, Mistakes: missed.length };
+    const lines = useMemo(() => syllabusTopics(s, day, subject), [s, day, subject]);
+    const shown = lines.length ? tabs : tabs.filter((x) => x !== 'Syllabus');
+    const line = lines.find((x) => x.id === syl);
+    const swipe = useSwipe(body, shown, tab, turn);
+    const counts = { Chapters: 0, Syllabus: 0, Notes: notes, Mistakes: missed.length };
     const action =
         tab === 'Chapters' ? (
             <button className="icon" aria-label="Search this book" onClick={() => setLook('')}>
                 <Glyph name="search" />
             </button>
-        ) : tab === 'Notes' ? (
+        ) : tab === 'Syllabus' ? null : tab === 'Notes' ? (
             notes > 0 && <RecallToggle on={recall} set={setRecall} />
         ) : (
             missed.length > 1 && (
@@ -478,6 +490,19 @@ function SubjectPage({
         />
     );
     if (!wide && look !== undefined) return <div className="subject chapterBook">{chapterList}</div>;
+    if (!wide && line)
+        return (
+            <div className="subject chapterBook sylPage">
+                <Place
+                    subject={subject}
+                    small={names[subject] + ' · syllabus topic'}
+                    title={line.name}
+                    back={() => setSyl(undefined)}
+                    backTo={names[subject]}
+                />
+                <TopicBody {...{ s, day, visit }} t={line} revise={canRevise ? revise : undefined} />
+            </div>
+        );
     return (
         <div className={wide ? 'subject' : 'subject chapterBook'}>
             <Place
@@ -492,15 +517,15 @@ function SubjectPage({
             {wide ? (
                 <div className="subjectLists">
                     <Panels
-                        {...{ s, day, subject, rows, days, missed, picked, pick }}
+                        {...{ s, day, subject, rows, days, missed, picked, pick, lines, syl, setSyl }}
                         next={upNext(s, day, subject)?.id}
                         actions={{ start, revise, resume, fix, ...others }}
                     />
                 </div>
             ) : (
                 <>
-                    <div className="bookTabs" role="group" aria-label="Show">
-                        {tabs.map((x) => (
+                    <div className="bookTabs" role="group" aria-label="Show" data-many={shown.length > 3 || undefined}>
+                        {shown.map((x) => (
                             <button key={x} aria-pressed={x === tab} onClick={() => turn(x)}>
                                 {x}
                                 {counts[x] > 0 && ' ' + counts[x]}
@@ -510,6 +535,8 @@ function SubjectPage({
                     <div className="tabBody" ref={body} {...swipe}>
                         {tab === 'Chapters' ? (
                             chapterList
+                        ) : tab === 'Syllabus' ? (
+                            <SyllabusList topics={lines} open={setSyl} />
                         ) : tab === 'Notes' ? (
                             <Notes {...{ s, day, subject, recall }} />
                         ) : missed.length ? (
@@ -607,6 +634,9 @@ function Panels({
     next,
     picked,
     pick,
+    lines,
+    syl,
+    setSyl,
     actions,
 }: {
     s: State;
@@ -618,6 +648,9 @@ function Panels({
     next?: string;
     picked?: Topic;
     pick: (topic?: Topic) => void;
+    lines: SyllabusTopic[];
+    syl?: string;
+    setSyl: (id?: string) => void;
     actions: Required<Actions>;
 }) {
     const [recall, setRecall] = useState(false);
@@ -627,13 +660,15 @@ function Panels({
     const list = useRef<HTMLUListElement>(null);
     const groups = subjectNotes(s, subject);
     const [look, setLook] = useState<string>(); // what is searched for in this book
+    const [bySyllabus, setBySyllabus] = useState(!!syl); // the left list: chapters, or the syllabus
+    const line = lines.find((x) => x.id === syl);
     const { found, inNotes } = findInBook(s, subject, look);
     const choose = (t: Topic) => {
         setRun(undefined);
         pick(t);
     };
     // Escape closes the last thing opened.
-    const close = () => (big ? setBig(false) : run ? setRun(undefined) : pick(undefined));
+    const close = () => (big ? setBig(false) : run ? setRun(undefined) : picked ? pick(undefined) : setSyl(undefined));
     const latest = useRef(close);
     latest.current = close;
     useEffect(() => {
@@ -644,7 +679,7 @@ function Panels({
     }, []);
     // The list opens at the chapter found by searching, or the one that comes next, a little below the top.
     useLayoutEffect(() => {
-        const at = list.current!.querySelector('[aria-expanded]') ?? list.current!.querySelector('[aria-current]');
+        const at = list.current?.querySelector('[aria-expanded]') ?? list.current?.querySelector('[aria-current]');
         const box = panel.current!;
         if (at) box.scrollTop += at.getBoundingClientRect().top - box.getBoundingClientRect().top - 72;
     }, []);
@@ -654,18 +689,41 @@ function Panels({
                 <header>
                     {look === undefined ? (
                         <>
-                            <h2>Chapters</h2>
-                            <button className="icon" aria-label="Search this book" onClick={() => setLook('')}>
-                                <Glyph name="search" />
-                            </button>
+                            {lines.length ? (
+                                <h2 className="listTabs" role="group" aria-label="Show">
+                                    {['Chapters', 'Syllabus'].map((x, i) => (
+                                        <button key={x} aria-pressed={bySyllabus === !!i} onClick={() => setBySyllabus(!!i)}>
+                                            {x}
+                                        </button>
+                                    ))}
+                                </h2>
+                            ) : (
+                                <h2>Chapters</h2>
+                            )}
+                            {!bySyllabus && (
+                                <button className="icon" aria-label="Search this book" onClick={() => setLook('')}>
+                                    <Glyph name="search" />
+                                </button>
+                            )}
                         </>
                     ) : (
                         <BookSearch {...{ subject, look, setLook }} />
                     )}
                 </header>
-                {look === undefined && rows.length > 1 && <BookSlider {...{ rows, list, panel }} />}
+                {!bySyllabus && look === undefined && rows.length > 1 && <BookSlider {...{ rows, list, panel }} />}
                 <div className="panelBody" ref={panel}>
-                    <ul className="chapterDays" ref={list}>
+                    {bySyllabus && (
+                        <SyllabusList
+                            topics={lines}
+                            opened={syl}
+                            open={(id) => {
+                                setRun(undefined);
+                                pick(undefined);
+                                setSyl(id);
+                            }}
+                        />
+                    )}
+                    <ul className="chapterDays" ref={list} hidden={bySyllabus}>
                         <ChapterRows
                             {...{ s, day, subject, days }}
                             rows={found ? rows.filter((h) => found.has(h.topic.id)) : rows}
@@ -703,6 +761,26 @@ function Panels({
                             inside={<Grow big={big} set={setBig} />}
                             big={big}
                         />
+                    </section>
+                ) : line ? (
+                    <section className="sidePanel" aria-label={line.name}>
+                        <header>
+                            <h2>
+                                {line.name}
+                                <small>{names[subject]} · syllabus topic</small>
+                            </h2>
+                            <button className="icon" aria-label="Close" onClick={() => setSyl(undefined)}>
+                                <Glyph name="close" />
+                            </button>
+                        </header>
+                        <div className="panelBody">
+                            <TopicBody
+                                {...{ s, day }}
+                                t={line}
+                                visit={choose}
+                                revise={threeSteps(subject) ? actions.revise : undefined}
+                            />
+                        </div>
                     </section>
                 ) : (
                     <>
